@@ -2496,7 +2496,7 @@ static int MD_SelectAnimation(const int index)
 	trap->FS_Close(f);
 	MD_GlmAnimName(buf, got, animName, sizeof animName);
 
-	const int style = MD_StyleForAnimSet(animName);
+	const int style = MD_StyleForModel(charMD[index].model, animName);
 	char* slash = strrchr(animName, '/');
 	if (!style || !slash)
 	{
@@ -22654,7 +22654,7 @@ static void UI_PlayOwnPreviewAnim(itemDef_t* item, const char* model_path)
 	{
 		return;
 	}
-	const int own = MD_PreviewOwnAnim(model_ptr->g2anim, MD_StyleForAnimSet(anim_name),
+	const int own = MD_PreviewOwnAnim(model_ptr->g2anim, MD_StyleForModel(model_path, anim_name),
 		ui_knownAnimFileSets[anim_index].animations, animTable);
 	if (own != model_ptr->g2anim)
 	{

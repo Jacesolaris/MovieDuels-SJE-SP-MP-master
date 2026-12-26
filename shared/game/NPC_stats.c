@@ -203,6 +203,8 @@ stringID_table_t AnimationstylesTable[] =
 	ENUM2STRING(CS_VADER),
 	{ "yoda",           CS_YODA },
 	ENUM2STRING(CS_YODA),
+	{ "ahsoka",         CS_AHSOKA },
+	ENUM2STRING(CS_AHSOKA),
 	{ "", -1 }
 };
 #else
@@ -751,7 +753,8 @@ static const char* const g_animStyleSetSuffix[CS_NUM_ANIMATION_STYLES] =
 	"REN",    // CS_KYLO_REN
 	"REY",    // CS_REY
 	"VADER",  // CS_VADER
-	"YODA"    // CS_YODA
+	"YODA",   // CS_YODA
+	"AHSOKA"  // CS_AHSOKA
 };
 
 #define MD_STYLE_SET_PREFIX "_humanoid@"
@@ -759,6 +762,7 @@ static const char* const g_animStyleSetSuffix[CS_NUM_ANIMATION_STYLES] =
 
 static short g_styleVariantBase[MAX_ANIMATIONS];        // NAME_SET id -> NAME id (-1: not a style variant)
 static signed char g_styleVariantStyle[MAX_ANIMATIONS]; // NAME_SET id -> its CS_* style
+static short g_styleVariantParent[MAX_ANIMATIONS];      // NAME_AHSOKA id -> NAME_GALEN id (-1: none), see G_StyledAnimFileIndex
 static qboolean g_styleVariantsBuilt = qfalse;
 static int g_animEvtStyleFilter = CS_DEFAULT;           // ParseAnimationEvtBlock: only this style's variants
 static char g_styleSharedFrames[MAX_ANIMATIONS];        // the style version plays Master's own frames (other timing / events)
@@ -806,6 +810,7 @@ static void G_BuildStyleVariants()
 	{
 		g_styleVariantBase[a] = -1;
 		g_styleVariantStyle[a] = CS_DEFAULT;
+		g_styleVariantParent[a] = -1;
 	}
 	for (int i = 0; animTable[i].name; i++)
 	{
@@ -830,6 +835,10 @@ static void G_BuildStyleVariants()
 			{
 				g_styleVariantBase[id] = static_cast<short>(base);
 				g_styleVariantStyle[id] = static_cast<signed char>(s);
+				if (s == CS_AHSOKA)
+				{
+					g_styleVariantParent[id] = static_cast<short>(AnimTable_GetID(va("%s_%s", base_name, g_animStyleSetSuffix[CS_GALEN_MAREK])));
+				}
 				break;
 			}
 		}
@@ -1807,6 +1816,19 @@ int G_StyledAnimFileIndex(const int file_index, const int style)
 			continue;
 		}
 		const int base = g_styleVariantBase[v];
+		// (2026-12-26) Ahsoka moves as Starkiller does (isGalenMarek): the code plays his NAME_GALEN anims for her, in her
+		// copy they have her frames. The ones made by hand (before BOTH_FORCEJUMPDASH_LAND) are played by their own id only,
+		// the base anim keeps Master's frames for her as it does for him - unless her clip is another one than his.
+		const int parent = g_styleVariantParent[v];
+		if (parent >= 0)
+		{
+			const animation_t his = level.knownAnimFileSets[master].animations[parent];
+			set.animations[parent] = set.animations[v];
+			if (parent <= BOTH_FORCEJUMPDASH_LAND && his.firstFrame == set.animations[v].firstFrame && his.numFrames == set.animations[v].numFrames)
+			{
+				continue;
+			}
+		}
 		g_styleSharedFrames[v] = set.animations[v].firstFrame == set.animations[base].firstFrame
 			&& set.animations[v].glaIndex == set.animations[base].glaIndex ? 1 : 0;
 		set.animations[base] = set.animations[v];
@@ -1891,7 +1913,7 @@ int G_ModelSetStyle(const char* model_name)
 		trap->FS_Read(buf, got, f);
 #endif
 		MD_GlmAnimName(buf, got, anim_name, sizeof anim_name);
-		style = MD_StyleForAnimSet(anim_name);
+		style = MD_StyleForModel(model_name, anim_name);
 	}
 	if (f)
 	{

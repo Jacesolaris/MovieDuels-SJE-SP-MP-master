@@ -113,6 +113,7 @@ typedef enum
 	ANIMSTYLE_REY,			// CS_REY
 	ANIMSTYLE_VADER,		// CS_VADER
 	ANIMSTYLE_YODA,			// CS_YODA
+	ANIMSTYLE_AHSOKA,		// CS_AHSOKA (moves as ANIMSTYLE_GALEN_MAREK, with her own clips)
 	ANIMSTYLE_COUNT
 } animStyle_t;
 

@@ -206,7 +206,7 @@ static animFlags_t W_Animationstyletable(const gentity_t* self)
 	if (MATCH(CS_CLONETROOPER))   flags.isCloneTrooper = qtrue;
 	if (MATCH(CS_DARKFORCES2))    flags.isDarkForces2 = qtrue;
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
-	if (MATCH(CS_GALEN_MAREK))    flags.isGalenMarek = qtrue;
+	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
 	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;

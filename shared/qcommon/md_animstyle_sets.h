@@ -48,22 +48,37 @@ static const mdAnimSetStyle_t md_animSetStyles[] =
 	{ "_humanoid_rey", 22 },     // CS_REY
 	{ "_humanoid_vader", 23 },   // CS_VADER
 	{ "_humanoid_yoda", 24 },    // CS_YODA
+	{ "_humanoid_ahsoka", 25 },  // CS_AHSOKA
 };
 
-// The style of the set in an animation set path (model.glm animName, "models/players/_humanoid_ani/_humanoid"):
-// 0 when it is no character set. Whole folder names only ("_humanoid_obi" is not "_humanoid_obi3").
-static inline int MD_StyleForAnimSet(const char* gla_name)
+// Models whose model.glm names another set than the one they play (2026-12-26): Ahsoka's name Starkiller's or the plain
+// one, she has a set of her own now; the new versions of Plo Koon and Eeth Koth name the plain set, they were made for
+// _humanoid_md
+static const mdAnimSetStyle_t md_modelStyles[] =
+{
+	{ "ahsoka", 25 },            // CS_AHSOKA
+	{ "ahsoka_rebels", 25 },     // CS_AHSOKA
+	{ "ahsoka_s7", 25 },         // CS_AHSOKA
+	{ "ahsoka_tm", 25 },         // CS_AHSOKA
+	{ "eeth_koth", 16 },         // CS_MOVIEDUELS
+	{ "plo_koon", 16 },          // CS_MOVIEDUELS
+	{ "plo_tcw", 16 },           // CS_MOVIEDUELS
+};
+
+// The style a table has for the folder in a path ("models/players/_humanoid_ani/_humanoid", "plo_koon/default"), 0 when
+// it is not listed. Whole folder names only ("_humanoid_obi" is not "_humanoid_obi3").
+static inline int MD_StyleForFolder(const mdAnimSetStyle_t* table, const int count, const char* path)
 {
 	const char* folder;
 	const char* end;
 	int len;
 	int i;
 
-	if (!gla_name || !gla_name[0])
+	if (!path || !path[0])
 	{
 		return 0;
 	}
-	folder = gla_name;
+	folder = path;
 	if (!Q_stricmpn(folder, "models/players/", 15))
 	{
 		folder += 15;
@@ -74,14 +89,29 @@ static inline int MD_StyleForAnimSet(const char* gla_name)
 		end++;
 	}
 	len = (int)(end - folder);
-	for (i = 0; i < (int)(sizeof md_animSetStyles / sizeof md_animSetStyles[0]); i++)
+	for (i = 0; i < count; i++)
 	{
-		if ((int)strlen(md_animSetStyles[i].folder) == len && !Q_stricmpn(folder, md_animSetStyles[i].folder, len))
+		if ((int)strlen(table[i].folder) == len && !Q_stricmpn(folder, table[i].folder, len))
 		{
-			return md_animSetStyles[i].style;
+			return table[i].style;
 		}
 	}
 	return 0;
+}
+
+// The style of the set in an animation set path (model.glm animName): 0 when it is no character set
+static inline int MD_StyleForAnimSet(const char* gla_name)
+{
+	return MD_StyleForFolder(md_animSetStyles, (int)(sizeof md_animSetStyles / sizeof md_animSetStyles[0]), gla_name);
+}
+
+// The style of a model ("folder", "folder/skin" or a path under models/players/): its own line in md_modelStyles, else
+// the one of the set its model.glm names (gla_name)
+static inline int MD_StyleForModel(const char* model, const char* gla_name)
+{
+	const int own = MD_StyleForFolder(md_modelStyles, (int)(sizeof md_modelStyles / sizeof md_modelStyles[0]), model);
+
+	return own ? own : MD_StyleForAnimSet(gla_name);
 }
 
 // The animation set a model.glm names: its header holds animName[64] at byte 72 (ident, version, name[64]).

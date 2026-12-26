@@ -80,6 +80,7 @@ using Animationstyles_t = enum Animationstyles_t
 	CS_REY,            // 22
 	CS_VADER,          // 23
 	CS_YODA,           // 24
+	CS_AHSOKA,         // 25 (moves as CS_GALEN_MAREK, with her own clips)
 
 	CS_NUM_ANIMATION_STYLES
 };

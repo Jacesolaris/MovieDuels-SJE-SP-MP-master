@@ -3792,7 +3792,7 @@ static const classModel_t* G_ClassModelFor(const char* model)
 static const char* const g_animStyleNames[ANIMSTYLE_COUNT] = {
 	"default", "anakin", "battle_droid", "ben_kenobi", "cal_kestis", "clone_trooper", "darkforces2", "count_dooku",
 	"galen_marek", "qui_gon_jinn", "grievous", "jango", "kotor", "luke_skywalker", "mace_windu", "maul", "movie_duels",
-	"obiwan", "obiwan_ep3", "palpatine", "rebels", "kylo_ren", "rey", "vader", "yoda"
+	"obiwan", "obiwan_ep3", "palpatine", "rebels", "kylo_ren", "rey", "vader", "yoda", "ahsoka"
 };
 
 int G_AnimStyleFromName(const char* name)
@@ -3926,7 +3926,7 @@ static const char* const g_animStyleCSNames[ANIMSTYLE_COUNT] = {
 	"CS_DEFAULT", "CS_ANAKIN", "CS_BATTLEDROID", "CS_BENKENOBI", "CS_CAL_KESTIS", "CS_CLONETROOPER", "CS_DARKFORCES2",
 	"CS_COUNT_DOOKU", "CS_GALEN_MAREK", "CS_QUI_GON_JINN", "CS_GRIEVOUS", "CS_JANGO", "CS_KOTOR", "CS_LUKE_SKYWALKER",
 	"CS_MACE_WINDU", "CS_MAUL", "CS_MOVIEDUELS", "CS_OBIWAN", "CS_OBIWAN_EP3", "CS_PALPATINE", "CS_REBELS", "CS_KYLO_REN",
-	"CS_REY", "CS_VADER", "CS_YODA"
+	"CS_REY", "CS_VADER", "CS_YODA", "CS_AHSOKA"
 };
 
 // "CS_MACE_WINDU" (or "mace_windu") -> ANIMSTYLE_*, -1 when unknown

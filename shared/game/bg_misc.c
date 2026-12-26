@@ -5500,10 +5500,10 @@ int BG_ModelCache(const char* model_name, const char* skin_name)
 //#define MAX_POOL_SIZE 15728640   // 15 MB
 //#define MAX_POOL_SIZE 20971520   // 20 MB
 // Client game: less needed, but still safe
-#define MAX_POOL_SIZE   12582912   // 12 MB (MovieDuels: Classic animation style loads every model's own animation set, ~86 KB each since the 2026-11-22 Master set variants)
+#define MAX_POOL_SIZE   16777216   // 16 MB (MovieDuels: Classic animation style loads every model's own animation set, ~128 KB each since the 2026-12-26 set variants; was 12 MB)
 #else
 // UI: only G2 menu models + small allocations
-#define MAX_POOL_SIZE   4194304    // 4 MB (MovieDuels 2026-11-22: each preview animation set is ~86 KB since the Master set variants; was 1 MB)
+#define MAX_POOL_SIZE   6291456    // 6 MB (MovieDuels 2026-12-26: each preview animation set is ~128 KB since the Master set variants; was 4 MB)
 #endif
 //#define MAX_POOL_SIZE   2097152    // 2 MB Increase for larger menu count
 // ============================================================================

@@ -168,7 +168,7 @@ static animFlags_t PM_Animationstyletable(const pmove_t* pm)
 	if (MATCH(CS_CLONETROOPER))   flags.isCloneTrooper = qtrue;
 	if (MATCH(CS_DARKFORCES2))    flags.isDarkForces2 = qtrue;
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
-	if (MATCH(CS_GALEN_MAREK))    flags.isGalenMarek = qtrue;
+	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
 	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
@@ -17746,6 +17746,10 @@ qboolean PM_WalkingAnim(const int anim)
 	case BOTH_WALK1: //# Normal walk
 	case BOTH_STRAFE_LEFT1:
 	case BOTH_STRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT1_STAFF:
+	case BOTH_STRAFE_RIGHT1_STAFF:
+	case BOTH_STRAFE_LEFT1_DUAL:
+	case BOTH_STRAFE_RIGHT1_DUAL:
 	case BOTH_STRAFE_LEFT2:
 	case BOTH_STRAFE_RIGHT2:
 	case BOTH_STRAFE_LEFT_BLASTER:
@@ -17867,6 +17871,10 @@ qboolean PM_WalkingAnim(const int anim)
 		// SP: the walked side steps (PM_StrafeLegsAnim)
 	case BOTH_STRAFE_LEFT1:
 	case BOTH_STRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT1_STAFF:
+	case BOTH_STRAFE_RIGHT1_STAFF:
+	case BOTH_STRAFE_LEFT1_DUAL:
+	case BOTH_STRAFE_RIGHT1_DUAL:
 	case BOTH_STRAFE_LEFT2:
 	case BOTH_STRAFE_RIGHT2:
 	case BOTH_STRAFE_LEFT_BLASTER:
@@ -17973,12 +17981,17 @@ qboolean PM_RunningAnim(const int anim)
 	case BOTH_RUNBACK2_GALEN:
 	case BOTH_RUNBACK2_GRIEV:
 	case BOTH_RUNBACK_DUAL_GALEN:
+	case BOTH_RUNBACK_DUAL:
 	case BOTH_RUNBACK_STAFF:
 	case BOTH_RUNBACK_STAFF_MAUL:
 	case BOTH_RUN1START: //# Start into full run1
 	case BOTH_RUN1STOP: //# Stop from full run1
 	case BOTH_RUNSTRAFE_LEFT1: //# Sidestep left: should loop
 	case BOTH_RUNSTRAFE_RIGHT1: //# Sidestep right: should loop
+	case BOTH_RUNSTRAFE_LEFT1_STAFF:
+	case BOTH_RUNSTRAFE_RIGHT1_STAFF:
+	case BOTH_RUNSTRAFE_LEFT1_DUAL:
+	case BOTH_RUNSTRAFE_RIGHT1_DUAL:
 		// SP: the run side steps (PM_StrafeLegsAnim)
 	case BOTH_RUNSTRAFE_LEFT2:
 	case BOTH_RUNSTRAFE_RIGHT2:
@@ -18045,7 +18058,6 @@ qboolean PM_RunningAnim(const int anim)
 #ifndef SP_GAME
 		// MP-only animations still used by MP code
 	case BOTH_RUN3:
-	case BOTH_RUNBACK_DUAL:
 	case BOTH_RUNINJURED1:
 	case BOTH_VADERRUN1:
 	case BOTH_VADERRUN2:
@@ -18132,12 +18144,17 @@ static qboolean PM_NotWalkingAnim(const int anim)
 	case BOTH_RUNBACK2_GALEN:
 	case BOTH_RUNBACK2_GRIEV:
 	case BOTH_RUNBACK_DUAL_GALEN:
+	case BOTH_RUNBACK_DUAL:
 	case BOTH_RUNBACK_STAFF:
 	case BOTH_RUNBACK_STAFF_MAUL:
 	case BOTH_RUN1START: //# Start into full run1
 	case BOTH_RUN1STOP: //# Stop from full run1
 	case BOTH_RUNSTRAFE_LEFT1: //# Sidestep left: should loop
 	case BOTH_RUNSTRAFE_RIGHT1: //# Sidestep right: should loop
+	case BOTH_RUNSTRAFE_LEFT1_STAFF:
+	case BOTH_RUNSTRAFE_RIGHT1_STAFF:
+	case BOTH_RUNSTRAFE_LEFT1_DUAL:
+	case BOTH_RUNSTRAFE_RIGHT1_DUAL:
 	case BOTH_RUNSTRAFE_LEFT2:
 	case BOTH_RUNSTRAFE_RIGHT2:
 	case BOTH_RUNSTRAFE_LEFT_BLASTER:
@@ -22880,6 +22897,11 @@ static int PM_GetRunAnim(void)
 	}
 }
 
+// what he holds, for his gaits (PM_SaberGait)
+#define SABERGAIT_OTHER 0
+#define SABERGAIT_STAFF 1
+#define SABERGAIT_TWO_SABERS 2
+
 #ifdef SP_GAME
 static int PM_GetWalkWithSaberOnAnim(const pmove_t* pm, const qboolean is_holding_block_button)
 {
@@ -22954,7 +22976,7 @@ static int PM_GetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 			}
 			else if (flags.isPalpatine == qtrue)
 			{
-				return BOTH_WALK1_PAL;
+				return BOTH_WALK2_PAL; // (2026-12-26) _WALK1_PAL: without a saber, his hands folded in front of him
 			}
 			else if (flags.isCountDooku == qtrue)
 			{
@@ -23522,7 +23544,7 @@ static int PM_GetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 						{
 							if ((pm->ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0)// holding block button
 							{
-								return BOTH_WALK1_PAL;
+								return BOTH_WALK2_PAL;
 							}
 							else
 							{
@@ -23533,7 +23555,7 @@ static int PM_GetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 								if (realisticBlocking) // realistic blocking mode
 								{
 #endif
-									return BOTH_WALK1_PAL;
+									return BOTH_WALK2_PAL;
 								}
 								else
 								{
@@ -23656,7 +23678,8 @@ static int PM_GetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 						}
 						else
 						{
-							return BOTH_WALK2_BEN;
+							// (2026-12-26) no walk of their own: the general walk with a lit saber (as in mode 2 and for NPCs), was Ben Kenobi's
+							return BOTH_WALK2;
 						}
 					}
 					else
@@ -23742,7 +23765,8 @@ static int PM_GetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 					}
 					else
 					{
-						return BOTH_WALK2_BEN;
+						// (2026-12-26) no walk of their own: the general walk with a lit saber (as in mode 2 and for NPCs), was Ben Kenobi's
+						return BOTH_WALK2;
 					}
 				}
 				else
@@ -23907,6 +23931,9 @@ static int PM_SPRunForwardAnim(const qboolean is_holding_block_button)
 	return anim;
 }
 
+static int PM_SaberGait(void); // (below)
+static int PM_SaberGaitRunBackAnim(const animFlags_t* flags);
+
 // SP: running backwards
 static int PM_SPRunBackAnim(void)
 {
@@ -23916,7 +23943,12 @@ static int PM_SPRunBackAnim(void)
 	{
 		// SP: the character styles' own run backs (Galen and Grievous have dual saber versions)
 		const animFlags_t flags = PM_Animationstyletable();
+		const int gait_anim = PM_SaberGaitRunBackAnim(&flags);
 
+		if (gait_anim != -1)
+		{
+			return PM_KeepStyleAnim(gait_anim);
+		}
 		if (PM_MoveIsNPC())
 		{
 			if (flags.isVader)
@@ -23992,7 +24024,8 @@ static int PM_SPWalkBackAnim(const qboolean is_holding_block_button)
 		if (pm->ps->fd.saberAnimLevel == SS_STAFF)
 		{
 			// (2026-12-22) as SP: Starkiller as a player goes back in the staff's own way, too (an NPC of him does not)
-			return is_holding_block_button || PM_DookuStaff()
+			// (2026-12-26) with a staff everyone goes back as he walks forward with it (BOTH_WALK_STAFF / _AMD)
+			return is_holding_block_button || PM_DookuStaff() || PM_SaberGait() == SABERGAIT_STAFF
 				|| pm->ps->clientNum < MAX_CLIENTS && (PM_MoveClass(CLASS_GALEN, -1) || PM_Animationstyletable().isGalenMarek)
 				? BOTH_WALKBACK_STAFF : BOTH_WALKBACK1;
 		}
@@ -24059,7 +24092,8 @@ static int PM_SPWalkForwardAnim(const qboolean is_holding_block_button)
 		}
 		if (PM_MoveClass(CLASS_SITHLORD, BCLASS_SITHLORD))
 		{
-			return BOTH_WALK1_MDA;
+			// (2026-12-26, as SP) BOTH_WALK1_MDA is the walk with a lit saber in hand now: only the battle droids' own one
+			return pm->ps->animStyle == ANIMSTYLE_BATTLEDROID ? BOTH_WALK1_MDA : BOTH_WALK1;
 		}
 		// SP's walk with fists lists every figure with a walk of its own but Anakin and Ben Kenobi: those two
 		// walk with the plain walk there (the others get theirs through the style swap in BG_SetAnim)
@@ -24118,6 +24152,14 @@ qboolean PM_StrafeAnim(const int anim)
 #endif
 	case BOTH_RUNSTRAFE_LEFT1:
 	case BOTH_RUNSTRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT1_STAFF:
+	case BOTH_STRAFE_RIGHT1_STAFF:
+	case BOTH_STRAFE_LEFT1_DUAL:
+	case BOTH_STRAFE_RIGHT1_DUAL:
+	case BOTH_RUNSTRAFE_LEFT1_STAFF:
+	case BOTH_RUNSTRAFE_RIGHT1_STAFF:
+	case BOTH_RUNSTRAFE_LEFT1_DUAL:
+	case BOTH_RUNSTRAFE_RIGHT1_DUAL:
 #ifndef SP_GAME
 	case BOTH_STRAFE_LEFT1:
 	case BOTH_STRAFE_RIGHT1:
@@ -24172,6 +24214,10 @@ qboolean PM_StrafeLeftAnim(const int anim)
 #endif
 	case BOTH_STRAFE_LEFT1:
 	case BOTH_RUNSTRAFE_LEFT1:
+	case BOTH_STRAFE_LEFT1_STAFF:
+	case BOTH_STRAFE_LEFT1_DUAL:
+	case BOTH_RUNSTRAFE_LEFT1_STAFF:
+	case BOTH_RUNSTRAFE_LEFT1_DUAL:
 	case BOTH_STRAFE_LEFT2:
 	case BOTH_RUNSTRAFE_LEFT2:
 	case BOTH_STRAFE_LEFT_BLASTER:
@@ -24234,12 +24280,144 @@ static qboolean PM_SPStyleHasOwnVersion(const int anim)
 }
 #endif
 
+// What he holds, for the gaits of the Master animation style (2026-12-26): a staff (two blades on one hilt, staff style)
+// or two sabers (dual style). Anything else, and the Classic style: neither.
+static int PM_SaberGait(void)
+{
+#ifdef SP_GAME
+	if (!g_ActivateAnimationStyle || g_ActivateAnimationStyle->integer != 1 || !pm->ps->SaberActive())
+	{
+		return SABERGAIT_OTHER;
+	}
+	const qboolean two = pm->ps->dualSabers ? qtrue : qfalse;
+	const int blades = pm->ps->saber[0].numBlades;
+#else
+	if (!BG_MasterAnimStyleActive() || !PM_MoveSaberActive())
+	{
+		return SABERGAIT_OTHER;
+	}
+	const saberInfo_t* saberOne = BG_MySaber(pm->ps->clientNum, 0);
+	const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
+	const qboolean two = saberTwo && saberTwo->model[0] ? qtrue : qfalse;
+	const int blades = saberOne ? saberOne->numBlades : 0;
+#endif
+	if (pm->ps->SHR_saberAnimLevel == SS_DUAL && two)
+	{
+		return SABERGAIT_TWO_SABERS;
+	}
+	return pm->ps->SHR_saberAnimLevel == SS_STAFF && !two && blades > 1 ? SABERGAIT_STAFF : SABERGAIT_OTHER;
+}
+
+static qboolean PM_GaitHasAnim(const int anim)
+{
+#ifdef SP_GAME
+	return PM_HasAnimation(pm->gent, anim) ? qtrue : qfalse;
+#else
+	return PM_SPHasAnim(anim);
+#endif
+}
+
+static qboolean PM_GaitIsOwn(const int anim)
+{
+#ifdef SP_GAME
+	return G_AnimSetHasOwnVersion(pm->gent, anim);
+#else
+	return PM_SPStyleHasOwnVersion(anim);
+#endif
+}
+
+// (2026-12-26) The run back with a staff or two sabers, -1: none, the run back as before. One blade in the staff style
+// takes the staff's when his set has one of its own (Starkiller).
+static int PM_SaberGaitRunBackAnim(const animFlags_t* flags)
+{
+	const int gait = PM_SaberGait();
+	int anim;
+
+	if (gait == SABERGAIT_TWO_SABERS)
+	{
+		anim = flags->isGalenMarek ? BOTH_RUNBACK_DUAL_GALEN : BOTH_RUNBACK_DUAL;
+	}
+	else
+	{
+#ifdef SP_GAME
+		const qboolean one_in_staff_style = g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1
+			&& pm->ps->saberAnimLevel == SS_STAFF && !pm->ps->dualSabers ? qtrue : qfalse;
+#else
+		const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
+		const qboolean one_in_staff_style = BG_MasterAnimStyleActive() && pm->ps->fd.saberAnimLevel == SS_STAFF
+			&& !(saberTwo && saberTwo->model[0]) ? qtrue : qfalse;
+#endif
+		if (gait != SABERGAIT_STAFF && !(one_in_staff_style && PM_GaitIsOwn(BOTH_RUNBACK_STAFF)))
+		{
+			return -1;
+		}
+		anim = flags->isMaul ? BOTH_RUNBACK_STAFF_MAUL : BOTH_RUNBACK_STAFF;
+	}
+	return PM_GaitHasAnim(anim) ? anim : -1;
+}
+
+// (2026-12-26) The side step with a staff or two one-bladed sabers: his set's own one, else the general one - unless his
+// set has saber side steps of its own (Starkiller's are with a saber in each hand) or a run of its own for what he
+// holds, which the general side step would not match (Grievous, Maul: the run with the legs turned, as before). -1: none
+static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, const qboolean left)
+{
+	const int gait = PM_SaberGait();
+	int step;
+	int run;
+
+	if (gait == SABERGAIT_STAFF)
+	{
+		step = walk ? (left ? BOTH_STRAFE_LEFT1_STAFF : BOTH_STRAFE_RIGHT1_STAFF)
+			: (left ? BOTH_RUNSTRAFE_LEFT1_STAFF : BOTH_RUNSTRAFE_RIGHT1_STAFF);
+		run = flags->isMaul ? BOTH_RUN_STAFF_MAUL : BOTH_RUN_STAFF;
+	}
+	else if (gait == SABERGAIT_TWO_SABERS)
+	{
+#ifdef SP_GAME
+		if (pm->ps->saber[0].numBlades != 1 || pm->ps->saber[1].numBlades != 1)
+		{
+			return -1;
+		}
+#else
+		const saberInfo_t* saberOne = BG_MySaber(pm->ps->clientNum, 0);
+		const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
+		if (!saberOne || saberOne->numBlades != 1 || !saberTwo || saberTwo->numBlades != 1)
+		{
+			return -1;
+		}
+#endif
+		step = walk ? (left ? BOTH_STRAFE_LEFT1_DUAL : BOTH_STRAFE_RIGHT1_DUAL)
+			: (left ? BOTH_RUNSTRAFE_LEFT1_DUAL : BOTH_RUNSTRAFE_RIGHT1_DUAL);
+		run = flags->isGalenMarek ? BOTH_RUN_DUAL_GALEN : BOTH_RUN_DUAL;
+	}
+	else
+	{
+		return -1;
+	}
+	if (!PM_GaitHasAnim(step))
+	{
+		return -1;
+	}
+	if (PM_GaitIsOwn(step))
+	{
+		return step;
+	}
+	if (gait == SABERGAIT_TWO_SABERS && PM_GaitIsOwn(walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2)
+		: (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2)))
+	{
+		return -1;
+	}
+	// (Maul's and Starkiller's own runs have ids of their own)
+	return run == BOTH_RUN_STAFF_MAUL || run == BOTH_RUN_DUAL_GALEN || PM_GaitIsOwn(run) ? -1 : step;
+}
+
 // Moving only sideways - A or D alone, or an NPC whose move is nearly square to its facing - plays a side step: the
 // animation set's BOTH_STRAFE_LEFT1 / _RIGHT1 walking, BOTH_RUNSTRAFE_LEFT1 / _RIGHT1 running (the style system gives
 // each character its set's version), with the saber lit the saber side steps BOTH_STRAFE_LEFT2 ... (as the forward
 // run takes BOTH_RUN2), with a gun its own (BOTH_STRAFE_LEFT_PISTOL ...), in place of the run / walk with the legs
-// turned towards the move. -1: none here, the run / walk as before - sprinting, walking on block, two sabers or a
-// staff, grenades, the classes the run code handles itself, battle droids, riders, a cutscene, a scripted NPC.
+// turned towards the move. With a staff or two sabers: PM_SaberGaitSideStep. -1: none here, the run / walk as before -
+// sprinting, walking on block, a set without a side step for two sabers or a staff, grenades, the classes the run code
+// handles itself, battle droids, riders, a cutscene, a scripted NPC.
 static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 {
 #ifdef SP_GAME
@@ -24347,11 +24525,15 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 	if (weapon == WP_SABER)
 	{
 #ifdef SP_GAME
-		if (pm->ps->SaberActive() && (pm->ps->saberAnimLevel == SS_DUAL || pm->ps->saberAnimLevel == SS_STAFF || pm->ps->dualSabers))
+		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left);
+		if (gait_step == -1 && pm->ps->SaberActive()
+			&& (pm->ps->saberAnimLevel == SS_DUAL || pm->ps->saberAnimLevel == SS_STAFF || pm->ps->dualSabers))
 		{
 #else
+		const animFlags_t flags = PM_Animationstyletable();
+		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left);
 		const qboolean lit = PM_MoveSaberActive();
-		if (lit && (pm->ps->fd.saberAnimLevel == SS_DUAL || pm->ps->fd.saberAnimLevel == SS_STAFF))
+		if (gait_step == -1 && lit && (pm->ps->fd.saberAnimLevel == SS_DUAL || pm->ps->fd.saberAnimLevel == SS_STAFF))
 		{
 			// (DH 2026-12-06, as SP) ONE blade in a staff / dual style whose style has its own saber side steps takes them
 			// (Starkiller: style 7 with one blade, BOTH_STRAFE_LEFT2_GALEN ...); (DH 2026-12-07) two ONE-bladed sabers too (the
@@ -24386,12 +24568,20 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 		{
 			return -1; // walking on block
 		}
+		if (gait_step != -1)
+		{
+			return PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -1 : gait_step;
+		}
 		// the saber lit (not being drawn / put away): the saber side step, as the forward run takes BOTH_RUN2
 		anim = pm->ps->SaberActive() && !PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -3 : -2;
 #else
 		if (walk && is_holding_block_button && lit)
 		{
 			return -1; // walking on block
+		}
+		if (gait_step != -1)
+		{
+			return PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -1 : gait_step;
 		}
 		// the saber lit (not being drawn / put away): the saber side step, as the forward run takes BOTH_RUN2
 		anim = lit && !PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -3 : -2;
@@ -25499,7 +25689,13 @@ static void PM_Footsteps(void)
 
 			if (pm->ps->weapon == WP_SABER && pm->ps->SaberActive())
 			{
-				if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer())
+				const int gait_anim = PM_SaberGaitRunBackAnim(&flags);
+
+				if (gait_anim != -1)
+				{
+					PM_SetAnim(pm, SETANIM_LEGS, gait_anim, set_anim_flags);
+				}
+				else if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer())
 				{
 					if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 					{
@@ -25782,7 +25978,9 @@ static void PM_Footsteps(void)
 							}
 							else
 							{
-								if (pm->ps->clientNum >= MAX_CLIENTS && !PM_ControlledByPlayer() && !PM_DookuStaff(flags)) //npc
+								// (2026-12-26) with a staff everyone goes back as he walks forward with it (BOTH_WALK_STAFF / _AMD)
+								const qboolean staff_gait = PM_SaberGait() == SABERGAIT_STAFF ? qtrue : qfalse;
+								if (pm->ps->clientNum >= MAX_CLIENTS && !PM_ControlledByPlayer() && !PM_DookuStaff(flags) && !staff_gait) //npc
 								{
 									if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 									{
@@ -25806,7 +26004,7 @@ static void PM_Footsteps(void)
 								}
 								else
 								{
-									if (pm->gent->client->NPC_class == CLASS_GALEN || flags.isGalenMarek == qtrue || PM_DookuStaff(flags))
+									if (pm->gent->client->NPC_class == CLASS_GALEN || flags.isGalenMarek == qtrue || PM_DookuStaff(flags) || staff_gait)
 									{
 										if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 										{
@@ -26824,7 +27022,7 @@ static void PM_Footsteps(void)
 								{
 									if (flags.isPalpatine == qtrue)
 									{
-										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_MDA_PAL, set_anim_flags);
+										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_PAL, set_anim_flags);
 									}
 									else if (flags.isBattleDroid == qtrue)
 									{
@@ -26832,12 +27030,12 @@ static void PM_Footsteps(void)
 									}
 									else
 									{
-										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_MDA, set_anim_flags);
+										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1, set_anim_flags); // (2026-12-26) _MDA: the walk with a lit saber
 									}
 								}
 								else
 								{
-									PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_MDA, set_anim_flags);
+									PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1, set_anim_flags); // (2026-12-26) _MDA: the walk with a lit saber
 								}
 							}
 							else
@@ -26861,7 +27059,7 @@ static void PM_Footsteps(void)
 								{
 									if (flags.isPalpatine == qtrue)
 									{
-										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_MDA_PAL, set_anim_flags);
+										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_PAL, set_anim_flags);
 									}
 									else if (flags.isBattleDroid == qtrue)
 									{
@@ -26869,12 +27067,12 @@ static void PM_Footsteps(void)
 									}
 									else
 									{
-										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_MDA, set_anim_flags);
+										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1, set_anim_flags); // (2026-12-26) _MDA: the walk with a lit saber
 									}
 								}
 								else
 								{
-									PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_MDA, set_anim_flags);
+									PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1, set_anim_flags); // (2026-12-26) _MDA: the walk with a lit saber
 								}
 							}
 							else
@@ -36743,6 +36941,7 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		case BOTH_RUNBACK2_GALEN:
 		case BOTH_RUNBACK2_GRIEV:
 		case BOTH_RUNBACK_DUAL_GALEN:
+		case BOTH_RUNBACK_DUAL:
 		case BOTH_RUNBACK_STAFF:
 		case BOTH_RUNBACK_STAFF_MAUL:
 		case BOTH_MENUIDLE1:
@@ -43695,6 +43894,7 @@ static void PM_WeaponLightsaber(void)
 				case BOTH_RUNBACK2_GALEN:
 				case BOTH_RUNBACK2_GRIEV:
 				case BOTH_RUNBACK_DUAL_GALEN:
+				case BOTH_RUNBACK_DUAL:
 				case BOTH_RUNBACK_STAFF:
 				case BOTH_RUNBACK_STAFF_MAUL:
 				case BOTH_MENUIDLE1:
@@ -44616,6 +44816,7 @@ static void PM_WeaponLightsaber(void)
 					case BOTH_RUNBACK2_GALEN:
 					case BOTH_RUNBACK2_GRIEV:
 					case BOTH_RUNBACK_DUAL_GALEN:
+					case BOTH_RUNBACK_DUAL:
 					case BOTH_RUNBACK_STAFF:
 					case BOTH_RUNBACK_STAFF_MAUL:
 					case BOTH_MENUIDLE1:
@@ -62172,6 +62373,7 @@ weapChecks:
 				case BOTH_RUNBACK1:
 				case BOTH_RUNBACK2:
 				case BOTH_RUNBACK_STAFF:
+				case BOTH_RUNBACK_DUAL:
 				case SBD_WALK_WEAPON:
 				case SBD_WALK_NORMAL:
 				case SBD_WALKBACK_NORMAL:
@@ -62890,6 +63092,7 @@ weapChecks:
 					case BOTH_RUNBACK1:
 					case BOTH_RUNBACK2:
 					case BOTH_RUNBACK_STAFF:
+					case BOTH_RUNBACK_DUAL:
 					case SBD_WALK_WEAPON:
 					case SBD_WALK_NORMAL:
 					case SBD_WALKBACK_NORMAL:

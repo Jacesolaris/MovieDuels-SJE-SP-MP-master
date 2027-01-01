@@ -2191,6 +2191,7 @@ typedef struct pshadow_s
 	vec3_t lightOrigin;
 	float  lightRadius;
 	cplane_t cullPlane;
+	float  sunlit;					// 1 = the sun reaches the figure: the ground has its sun shadow already, a second one would be wrong
 #ifndef REND2_RENDMD
 	matrix_t viewProjectionMatrix;	// of its shadow map
 	float  depthNear;				// the depths of its shadow map: distances down from the light's origin
@@ -3226,6 +3227,7 @@ void R_SortAndSubmitDrawSurfs(drawSurf_t* drawSurfs, int numDrawSurfs);
 
 void R_RenderView(const viewParms_t* parms);
 void R_SetupPshadowMaps(trRefdef_t* refdef);
+bool R_SunReaches(const vec3_t pos, const vec3_t sunDir);	// tr_ghoul2.cpp
 void R_RenderCubemapSide(int cubemapIndex, int cubemapSide, bool bounce);
 void R_GatherFrameViews(trRefdef_t* refdef);
 

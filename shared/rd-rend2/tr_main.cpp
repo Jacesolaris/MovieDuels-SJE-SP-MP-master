@@ -1703,9 +1703,18 @@ void R_GenerateDrawSurfs(viewParms_t* viewParms, trRefdef_t* refdef) {
 	// TODO: Get rid of this
 	if (viewParms->viewParmType == VPT_PLAYER_SHADOWS)
 	{
-		int entityNum = viewParms->targetFboLayer;
-		trRefEntity_t* ent = refdef->entities + entityNum;
-		R_AddEntitySurface(refdef, ent, entityNum);
+		const int entityNum = viewParms->targetFboLayer;
+		R_AddEntitySurface(refdef, refdef->entities + entityNum, entityNum);
+		for (int i = 0; i < refdef->num_pshadows; i++)
+		{
+			// and what the figure carries
+			const pshadow_t* shadow = &refdef->pshadows[i];
+			if (shadow->entityNums[0] != entityNum)
+				continue;
+			for (int k = 1; k < shadow->numEntities; k++)
+				R_AddEntitySurface(refdef, refdef->entities + shadow->entityNums[k], shadow->entityNums[k]);
+			break;
+		}
 		return;
 	}
 
@@ -1872,6 +1881,159 @@ void R_SetupViewParmsForOrthoRendering(
 	R_SetupProjectionOrtho(&viewParms, viewBounds);
 }
 
+// The sun has shadow maps in this view (all but views without a world; R_GatherFrameViews asks this too)
+static bool R_SunShadowsDrawn()
+{
+#ifndef REND2_RENDMD
+	return r_sunlightMode->integer && r_depthPrepass->value && (r_forceSun->integer || tr.sunShadows);
+#else /* REND2_RENDMD */
+	// baked light knows where the sun gets in. The shadow maps only made people and models in its rooms half as bright
+	return R_SunMode() && r_depthPrepass->value && (r_forceSun->integer || tr.sunShadows || R_OUT_Map()) && (R_OUT_Map() || !R_AAA_BakeActive());
+#endif /* REND2_RENDMD */
+}
+
+// A weapon that a figure carries on its belt or back is an entity of its own. It belongs into the shadow of the figure: with a
+// shadow map each, its shape lay over the figure's shadow a second time, darker (2026-12-31)
+static void R_JoinCarriedShadows(trRefdef_t* refdef)
+{
+	bool carried[MAX_CALC_PSHADOWS];
+	const int num = refdef->num_pshadows;
+
+	for (int i = 0; i < num; i++)
+	{
+		const refEntity_t* e = &refdef->entities[refdef->pshadows[i].entityNums[0]].e;
+		carried[i] = Q_stristr((*((CGhoul2Info_v*)e->ghoul2))[0].mFileName, "models/weapon") != nullptr;
+	}
+
+	int kept = 0;
+	int place[MAX_CALC_PSHADOWS];	// where it went, -1 = into the shadow of its owner
+	for (int i = 0; i < num; i++)
+	{
+		place[i] = 0;
+		if (!carried[i])
+			continue;
+
+		int owner = -1;
+		float nearest = 0.0f;
+		for (int j = 0; j < num; j++)
+		{
+			const pshadow_t* figure = &refdef->pshadows[j];
+			if (carried[j] || figure->numEntities >= (int)ARRAY_LEN(figure->entityNums))
+				continue;
+			const float reach = figure->viewRadius * 0.6f;
+			const float dist = DistanceSquared(refdef->pshadows[i].viewOrigin, figure->viewOrigin);
+			if (dist < reach * reach && (owner < 0 || dist < nearest))
+			{
+				owner = j;
+				nearest = dist;
+			}
+		}
+		if (owner >= 0)
+		{
+			pshadow_t* figure = &refdef->pshadows[owner];
+			figure->entityNums[figure->numEntities++] = refdef->pshadows[i].entityNums[0];
+			place[i] = -1;
+		}
+	}
+	for (int i = 0; i < num; i++)
+	{
+		if (place[i] < 0)
+			continue;
+		if (kept != i)
+			refdef->pshadows[kept] = refdef->pshadows[i];
+		kept++;
+	}
+	refdef->num_pshadows = kept;
+}
+
+// How much sun there is at a place, 0 .. 1: the light the map was made with is bright there and comes from where the sun stands, and
+// nothing is in between. Many maps have no sun, or one the sky's shader only makes up (a night on Kamino, the lava light of Mustafar)
+static float R_SunAt(const vec3_t place, const vec3_t sunDir)
+{
+	vec3_t at, ambient, directed, lightDir;
+
+	VectorCopy(place, at);
+	VectorClear(directed);
+	VectorClear(lightDir);
+	R_LightForPoint(at, ambient, directed, lightDir);
+	const float straight = Com_Clamp(0.0f, 1.0f, (DotProduct(lightDir, sunDir) - 0.80f) / 0.12f);
+	const float bright = Com_Clamp(0.0f, 1.0f, (directed[0] * 0.2126f + directed[1] * 0.7152f + directed[2] * 0.0722f - 90.0f) / 80.0f);
+	return straight * bright > 0.0f && R_SunReaches(place, sunDir) ? straight * bright : 0.0f;
+}
+
+// Where the sun reaches a figure, the sun's own shadow maps draw its shadow on the ground. The one straight below it, made for rooms
+// and shade, came on top: two shadows (DH 2026-12-31). It fades out within a quarter of a second when he steps into the sun
+static void R_SunlitFigures(trRefdef_t* refdef)
+{
+	struct seen_t
+	{
+		vec3_t	origin, asked;	// where it is, where the sun was looked for
+		float	radius, sunlit, sun;
+		int		askedTime;
+	};
+	static seen_t s_seen[MAX_DRAWN_PSHADOWS];
+	static int s_num = 0, s_time = 0;
+
+	if (!refdef->num_pshadows)
+		return;
+	if (!R_SunShadowsDrawn())
+	{
+		s_num = 0;	// (sunlit is 0 already)
+		return;
+	}
+
+	seen_t now[MAX_DRAWN_PSHADOWS];
+	const int passed = refdef->time - s_time;
+	const bool goesOn = passed >= 0 && passed < 500;
+#ifndef REND2_RENDMD
+	const float far_ = r_shadowCascadeZFar->value;
+#else /* REND2_RENDMD */
+	const float far_ = R_OUT_ShadowFar(r_shadowCascadeZFar->value);
+#endif /* REND2_RENDMD */
+
+	for (int i = 0; i < refdef->num_pshadows; i++)
+	{
+		pshadow_t* shadow = &refdef->pshadows[i];
+		seen_t* s = &now[i];
+		const seen_t* old = nullptr;
+		float nearest = 48.0f * 48.0f;
+
+		for (int j = 0; goesOn && j < s_num; j++)
+		{
+			const float dist = s_seen[j].radius == shadow->viewRadius ? DistanceSquared(s_seen[j].origin, shadow->viewOrigin) : nearest;
+			if (dist < nearest)
+			{
+				nearest = dist;
+				old = &s_seen[j];
+			}
+		}
+
+		if (old)
+			*s = *old;
+		VectorCopy(shadow->viewOrigin, s->origin);
+		s->radius = shadow->viewRadius;
+		// asked again after 4 units of way, or after half a second for the doors and lifts round it
+		if (!old || DistanceSquared(s->asked, s->origin) > 16.0f || refdef->time - s->askedTime > 500)
+		{
+			s->sun = R_SunAt(s->origin, refdef->sunDir);
+			VectorCopy(s->origin, s->asked);
+			s->askedTime = refdef->time;
+		}
+		if (!old)
+			s->sunlit = s->sun;
+		else
+			s->sunlit += Com_Clamp(-passed * 0.004f, passed * 0.004f, s->sun - s->sunlit);
+
+		// so far away that the sun's shadow maps end
+		const float inReach = Com_Clamp(0.0f, 1.0f, 10.0f - 10.0f * Distance(s->origin, refdef->vieworg) / far_);
+		shadow->sunlit = s->sunlit * inReach;
+	}
+
+	memcpy(s_seen, now, sizeof(now[0]) * refdef->num_pshadows);
+	s_num = refdef->num_pshadows;
+	s_time = refdef->time;
+}
+
 void R_SetupPshadowMaps(trRefdef_t* refdef)
 {
 	int i = 0;
@@ -1993,12 +2155,15 @@ void R_SetupPshadowMaps(trRefdef_t* refdef)
 		}
 	}
 
+	R_JoinCarriedShadows(refdef);
+
 	// cap number of drawn pshadows: cg_shadows 2 = the 8 nearest characters, 3 = up to 32 (DH 2026-10-26)
 	const int maxDrawnPshadows = r_shadows->integer == 2 ? 8 : MAX_DRAWN_PSHADOWS;
 	if (refdef->num_pshadows > maxDrawnPshadows)
 	{
 		refdef->num_pshadows = maxDrawnPshadows;
 	}
+	R_SunlitFigures(refdef);
 
 	// next, fill up the rest of the shadow info
 	for (i = 0; i < refdef->num_pshadows; i++)
@@ -2647,12 +2812,7 @@ void R_GatherFrameViews(trRefdef_t* refdef)
 		}
 
 		// sun shadowmaps
-#ifndef REND2_RENDMD
-		if (r_sunlightMode->integer && r_depthPrepass->value && (r_forceSun->integer || tr.sunShadows))
-#else /* REND2_RENDMD */
-		// baked light knows where the sun gets in. The shadow maps only made people and models in its rooms half as bright
-		if (R_SunMode() && r_depthPrepass->value && (r_forceSun->integer || tr.sunShadows || R_OUT_Map()) && (R_OUT_Map() || !R_AAA_BakeActive()))
-#endif /* REND2_RENDMD */
+		if (R_SunShadowsDrawn())
 		{
 			vec3_t lightViewAxis[3]{};
 			vec3_t lightOrigin;

@@ -980,6 +980,12 @@ static void ProjectPshadowVBOGLSL(const shaderCommands_t* input, const VertexArr
 	SamplerBindingsWriter samplerBindingsWriter;
 	shaderStage_t* pStage = tess.xstages[0];
 
+	bool takesSun = false;
+	for (int stage = 0; backEnd.viewParms.flags & VPF_USESUNLIGHT && stage < MAX_SHADER_STAGES && input->xstages[stage]; stage++)
+	{
+		takesSun |= input->xstages[stage]->glslShaderGroup == tr.lightallShader && input->xstages[stage]->glslShaderIndex & LIGHTDEF_LIGHTTYPE_MASK;
+	}
+
 	vertexAttribute_t attribs[ATTR_INDEX_MAX] = {};
 	GL_VertexArraysToAttribs(attribs, ARRAY_LEN(attribs), vertexArrays);
 
@@ -993,6 +999,12 @@ static void ProjectPshadowVBOGLSL(const shaderCommands_t* input, const VertexArr
 		}
 
 		ps = &backEnd.refdef.pshadows[l];
+		// the sun draws the shadow of this figure on this surface already (R_SunlitFigures)
+		const float left = takesSun ? 1.0f - ps->sunlit : 1.0f;
+		if (left <= 0.0f)
+		{
+			continue;
+		}
 		VectorCopy(ps->lightOrigin, origin);
 		radius = ps->lightRadius;
 
@@ -1039,7 +1051,7 @@ static void ProjectPshadowVBOGLSL(const shaderCommands_t* input, const VertexArr
 		// pshadow.glsl u_Color: x = edge blur scale, y = darkest shadow. cg_shadows 2 = softer and lighter,
 		// 3 = sharp and darker (DH 2026-10-26)
 		vec4_t quality;
-		VectorSet4(quality, r_shadows->integer >= 3 ? 0.6f : 2.5f, r_shadows->integer >= 3 ? 0.8f : 0.6f, 0.0f, 0.0f);
+		VectorSet4(quality, r_shadows->integer >= 3 ? 0.6f : 2.5f, (r_shadows->integer >= 3 ? 0.8f : 0.6f) * left, 0.0f, 0.0f);
 #ifndef REND2_RENDMD
 		// z, w: the depth of a spot in the shadow map. Feet often stand a little in the ground, so 10 units are allowed (as in lightall)
 		quality[2] = 1.0f / (ps->depthFar - ps->depthNear);

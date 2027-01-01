@@ -513,7 +513,7 @@ struct Light
 struct PShadow
 {
 	mat4 viewProjectionMatrix;	// of the light above the figure, w of the result is 1
-	vec4 origin;	// of that light
+	vec4 origin;	// of that light, w: 1 = the sun reaches the figure
 	vec3 look;	// edge blur scale, darkest shadow, one unit of the world in the shadow map's depth
 	float radius;	// how far down the shadow reaches
 };
@@ -1556,8 +1556,10 @@ const vec2 pshadowDisc[9] = vec2[9](
 );
 
 // How much light the shadows of the figures leave here (cg_shadows 2 and 3; SomaZ 2026-12-28: worked out with the light, no longer
-// drawn over the finished surface). behind = so many units a part of the figure must be nearer to the light than this spot, below 0: may be further from it
-float FigureShadows(in vec3 position, in vec3 N, in float behind)
+// drawn over the finished surface). behind = so many units a part of the figure must be nearer to the light than this spot, below 0: may be further from it.
+// sun = 1: the sun's shadows fall on this surface, a figure it reaches needs no second one there. Where two figures' shadows meet, the
+// darker one counts: it is the same light that both of them take away (2026-12-31)
+float FigureShadows(in vec3 position, in vec3 N, in float behind, in float sun)
 {
 	float light = 1.0;
 	uint mask = uint(u_ShadowMask);
@@ -1574,6 +1576,7 @@ float FigureShadows(in vec3 position, in vec3 N, in float behind)
 		if (behind <= 0.0)	// (its own shadow lies on a figure as it is: SomaZ 2026-12-29)
 			strength *= clamp(2.0 - 2.0 * sqrDist / (radius * radius), 0.0, 1.0)	// and downwards
 				* dot(N, L) * inversesqrt(sqrDist);
+		strength *= 1.0 - sun * u_PShadows[i].origin.w;
 		if (strength <= 0.0)
 			continue;
 
@@ -1584,7 +1587,7 @@ float FigureShadows(in vec3 position, in vec3 N, in float behind)
 		float lit = 0.0;
 		for (int j = 0; j < 9; j++)
 			lit += texture(u_ShadowMap3, vec4(st.xy + pshadowDisc[j] * blur, float(i), st.z));
-		light *= 1.0 - min(strength * (1.0 - lit / 9.0), look.y);
+		light = min(light, 1.0 - min(strength * (1.0 - lit / 9.0), look.y));
 	}
 	return light;
 }
@@ -2133,10 +2136,14 @@ void main()
 	{
     #if defined(USE_LIGHT_VECTOR)
 		// a figure in its own shadow: the light all round it stays
-		figureShadow = FigureShadows(u_ViewOrigin - viewDir + normalize(vertexNormal), N, 1.0);
+		figureShadow = FigureShadows(u_ViewOrigin - viewDir + normalize(vertexNormal), N, 1.0, 0.0);
     #else
 		// feet often stand a little in the ground, so up to 10 units above them there is still shadow, as it always was
-		figureShadow = FigureShadows(u_ViewOrigin - viewDir, normalize(vertexNormal), -10.0);
+      #if defined(USE_SHADOWMAP)
+		figureShadow = FigureShadows(u_ViewOrigin - viewDir, normalize(vertexNormal), -10.0, u_EnableTextures.z);
+      #else
+		figureShadow = FigureShadows(u_ViewOrigin - viewDir, normalize(vertexNormal), -10.0, 0.0);
+      #endif
     #endif
 		lightColor *= figureShadow;
 	}
@@ -2368,9 +2375,9 @@ void main()
 	{
 		vec3 facing = normalize(var_Normal);
     #if defined(USE_LIGHT_VECTOR)
-		lightColor *= 0.5 + 0.5 * FigureShadows(var_Position + facing, facing, 1.0);	// (half of it is the light all round)
+		lightColor *= 0.5 + 0.5 * FigureShadows(var_Position + facing, facing, 1.0, 0.0);	// (half of it is the light all round)
     #else
-		lightColor *= FigureShadows(var_Position, facing, -10.0);
+		lightColor *= FigureShadows(var_Position, facing, -10.0, 0.0);
     #endif
 	}
   #endif

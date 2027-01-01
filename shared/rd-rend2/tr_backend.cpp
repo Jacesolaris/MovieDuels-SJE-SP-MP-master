@@ -3106,6 +3106,7 @@ static void RB_UpdateLightsConstants(gpuFrame_t* frame, const trRefdef_t* refdef
 
 		memcpy(shadowData->viewProjectionMatrix, pshadow->viewProjectionMatrix, sizeof(matrix_t));
 		VectorCopy(pshadow->lightOrigin, shadowData->origin);
+		shadowData->origin[3] = pshadow->sunlit;
 		VectorSet(
 			shadowData->look,
 			r_shadows->integer >= 3 ? 0.6f : 2.5f,

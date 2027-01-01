@@ -3402,11 +3402,14 @@ static void RenderSurfaces(CRenderSurface& RS, const trRefEntity_t* ent, int ent
 			// the figure stands in its own shadow (SomaZ 2026-12-28)
 			for (int i = 0; r_pshadowSelfShadowing->integer && i < tr.refdef.num_pshadows; i++)
 			{
-				if (tr.refdef.pshadows[i].entityNums[0] == entityNum)
+				const pshadow_t* shadow = &tr.refdef.pshadows[i];
+				for (int k = 0; k < shadow->numEntities && !RS.pshadowBits; k++)
 				{
-					RS.pshadowBits = static_cast<int>(1u << i);
-					break;
+					if (shadow->entityNums[k] == entityNum)
+						RS.pshadowBits = static_cast<int>(1u << i);
 				}
+				if (RS.pshadowBits)
+					break;
 			}
 #endif /* REND2_RENDMD */
 			RS.cubemapIndex = R_CubemapForPoint(ent->e.origin);
@@ -5083,6 +5086,24 @@ bool R_WeatherSkyAbove(const vec3_t pos)
 				}
 				return false;
 			});
+}
+
+// nothing solid between the point and the sun
+bool R_SunReaches(const vec3_t pos, const vec3_t sunDir)
+{
+	vec3_t end;
+	trace_t trc;
+	VectorMA(pos, 16384.0f, sunDir, end);
+#ifdef REND2_SP
+	ri.SV_Trace(&trc, pos, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
+#else
+	MC_SceneTrace(&trc, pos, end);
+#endif
+	if (trc.startsolid || trc.allsolid)
+	{
+		return false;
+	}
+	return trc.fraction >= 1.0f || (trc.surfaceFlags & SURF_SKY) != 0;
 }
 
 // r_meshClothWeatherWind: the map's weather wind (tr.weatherSystem: constant wind and wind zones) blows

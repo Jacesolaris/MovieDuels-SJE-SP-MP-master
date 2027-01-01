@@ -60,9 +60,11 @@ void		R_AAA_RoomProbes(void (*render)(int cubemap, bool bounce));
 void		R_AAA_RoomLights();			// once a frame
 bool		R_AAA_BakeEntity(const vec3_t point, trRefEntity_t* ent);
 void		R_AAA_Body(const vec3_t bounds, const vec4_t* spheres, int count);	// a character this frame
+void		R_AAA_Bolts(trRefdef_t* rd);	// (2026-12-31) lightning: takes the place of the flat lines of the game
 void		R_AAA_Sabers(trRefdef_t* rd);	// finds the blades in the scene, replaces their pictures and light
 image_t* R_AAA_LavaImage();
 void		R_AAA_FindLava(const world_t* w);
+void		R_AAA_HiltBolt(const class CGhoul2Info& g, int bolt, const mdxaBone_t& m);	// the game asked where the tag of a blade is
 bool		R_AAA_HidePoly(const srfPoly_t* poly, const shader_t* sh);
 bool		R_AAA_PickShadows(trRefdef_t* rd);
 bool		R_AAA_Film();				// the rooms are lit like the film

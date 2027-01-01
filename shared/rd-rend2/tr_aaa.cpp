@@ -14,6 +14,7 @@ Everything is a cvar (rmd_*), read live unless marked "map load".
 #include <vector>
 #include "tr_local.h"
 #include "tr_aaa.h"
+#include "q_jobs.h"
 #include "tr_weather.h"
 
 extern bool r_levelsSnap;
@@ -24,7 +25,7 @@ enum
 {
 	V_ON, V_SSR, V_SSRSTEPS, V_SSRDIST, V_CONTACT, V_EMISSIVE, V_SABER, V_SABERLIGHT, V_FILM, V_HERO, V_HEROFILL, V_BODY, V_TAA, V_BLOOM, V_MBLUR, V_DOF, V_DOFFOCUS,
 	V_FOG, V_SCATTER, V_EXPOSURE, V_CONTRAST, V_SATURATION, V_VIGNETTE, V_GRAIN, V_DEBUG, V_MATERIALS, V_MSAA,
-	V_ALLMAPS, V_SABER3D, V_SABERSTYLE, V_SABERWIDTH, V_SABERGLOW, V_SABERBLUR, V_SABERTRAIL, V_SABERSTROKE, V_SABERREACH, V_SABERSHADOWS, V_CLASH, V_FACES, V_HEAT, V_DUST, V_GLARE, V_PRESET, V_MAPFOG, V_MAPFOGCOLOR, V_COUNT
+	V_ALLMAPS, V_SABER3D, V_SABERSTYLE, V_SABERWIDTH, V_SABERGLOW, V_SABERBLUR, V_SABERTRAIL, V_SABERSTROKE, V_SABERREACH, V_SABERSHADOWS, V_CLASH, V_FACES, V_HEAT, V_DUST, V_GLARE, V_PRESET, V_MAPFOG, V_MAPFOGCOLOR, V_BOLTS, V_BOLTSTYLE, V_BOLTSIZE, V_BOLTGLOW, V_BOLTLIGHT, V_BOLTSPARKS, V_COUNT
 };
 static struct { const char* name; const char* def; cvar_t* cv; } s_v[V_COUNT] = {
 	{ "rmd_enable", "1", nullptr },					// map load: the whole path
@@ -60,7 +61,7 @@ static struct { const char* name; const char* def; cvar_t* cv; } s_v[V_COUNT] = 
 	{ "rmd_saberWidth", "1", nullptr },
 	{ "rmd_saberGlow", "1", nullptr },
 	{ "rmd_saberBlur", "1", nullptr },			// 1 = blurred along the swing like film
-	{ "rmd_saberTrail", "1", nullptr },		// the streak a swing leaves behind a solid blade: strength, 0 = none, 1 = normal, up to 2 = twice as strong
+	{ "rmd_saberTrail", "0", nullptr },		// a coloured streak behind the white swing of a solid blade: strength, 0 = none as in the films, up to 2
 	{ "rmd_saberStroke", "0", nullptr },		// 0 = as the blade was made (Zinney's blades have his strokes), 1 Zinney's Clone Wars stroke behind every blade, 2 his Shadow Lord stroke
 	{ "rmd_saberReach", "260", nullptr },		// how far a blade lights the room
 	{ "rmd_saberShadows", "0", nullptr },		// blades that throw real shadows, nearest first
@@ -72,6 +73,12 @@ static struct { const char* name; const char* def; cvar_t* cv; } s_v[V_COUNT] = 
 	{ "rmd_preset", "exec rmd_fast.cfg", nullptr },	// only for the menu row: what it runs (vstr) when another preset is picked
 	{ "rmd_mapFog", "2.2", nullptr },			// how thin the map's own fog is over dark things (1 = as blended in linear light: hazier than the map was made for)
 	{ "rmd_mapFogColor", "1.6", nullptr },		// power from its display colour to light: 2.2 = exact, lower = paler, as rend2 shows it
+	{ "rmd_lightning", "1", nullptr },			// force lightning and sparks as real bolts with depth, forks and light (tr_aaa_bolt.inl). 0 = the game's flat lines
+	{ "rmd_lightningStyle", "1", nullptr },		// 1 Revenge of the Sith: a few bolts, violet blue. 2 Return of the Jedi: fewer and thicker, cyan. 3 Battlefront II: a bundle of many, blue
+	{ "rmd_lightningSize", "1", nullptr },		// how thick
+	{ "rmd_lightningGlow", "1", nullptr },		// the coloured glow around them
+	{ "rmd_lightningLight", "1", nullptr },		// light they throw on the room
+	{ "rmd_lightningSparks", "1", nullptr },	// how many sparks fly where it hits
 };
 static float V(const int i) { return s_v[i].cv ? s_v[i].cv->value : 0.0f; }
 
@@ -1367,6 +1374,7 @@ static float LensTarget()
 }
 
 #include "tr_aaa_saber.inl"
+#include "tr_aaa_bolt.inl"
 
 /*
 ========================================================================
@@ -1489,6 +1497,12 @@ void R_AAA_FillCamera(aaaConst_t* out, const viewParms_t* vp, const bool mainVie
 	memcpy(out->spheres, s_sphere, sizeof(out->spheres));
 	for (int i = 0; i < 8; i++)
 	{
+		if (i >= s_blades && i < s_blades + s_rods)
+		{	// lightning, in the places the blades leave free
+			const rod_t& r = s_rod[i - s_blades];
+			VectorCopy(r.a, out->bladeA[i]); out->bladeA[i][3] = r.power; VectorCopy(r.b, out->bladeB[i]); out->bladeB[i][3] = -r.reach;	// below 0: lightning (lightall)
+			continue;
+		}
 		if (i >= s_blades) { VectorSet4(out->bladeA[i], 0, 0, 0, 0); VectorSet4(out->bladeB[i], 0, 0, 1, 1); continue; }
 		const blade_t& b = s_blade[i];
 		const float grown = Com_Clamp(0.0f, 1.0f, b.len / 30.0f);
@@ -1547,6 +1561,7 @@ static void DropTargets(const bool contextLost)
 	if (!contextLost) for (const target_t& t : s_targets) qglDeleteFramebuffers(1, &t.fbo);
 	s_targets.clear();
 }
+static GLuint s_texBolt, s_texBoltLight, s_texBoltSeg; static const int BOLT_MIPS = 6;	// lightning: itself, its light (smaller and smaller), the list of its pieces
 static void Target(const GLuint tex, const int level, const int w, const int h, const GLuint also = 0)
 {
 	const target_t* at = nullptr;
@@ -1580,7 +1595,7 @@ static void Target(const GLuint tex, const int level, const int w, const int h, 
 void R_AAA_InitFBOs()
 {
 	// the textures live outside tr.images: drop those of the last map
-	GLuint* old[] = { &s_texDown, &s_texUp, &s_texTile, &s_texAir, &s_texThick };
+	GLuint* old[] = { &s_texDown, &s_texUp, &s_texTile, &s_texAir, &s_texThick, &s_texBolt, &s_texBoltLight, &s_texBoltSeg };
 	for (GLuint* t : old)
 	{
 		if (*t) qglDeleteTextures(1, t);
@@ -2370,11 +2385,11 @@ static const char* const fsBlade = "void main() { vec3 b = min(textureLod(t0, uv
 static const char* const fsShowMotion = "void main() { o = vec4(abs(texture(t0, uv).rg) * 40.0, 0.0, 1.0); }\n";
 
 struct prog_t { const char* name; const char* const* text; GLuint id; GLint p[11], m0, lp, lc, lb, ms; };
-enum { P_TAA, P_DOWN, P_UP, P_FOG, P_TILE, P_BLUR, P_DOF, P_FINAL, P_COPY, P_MOTION, P_SABER, P_CLASH, P_SPARK, P_AIR, P_DARK, P_OPEN, P_ROOM, P_DUST, P_BLADE, P_THICK, P_COUNT };
+enum { P_TAA, P_DOWN, P_UP, P_FOG, P_TILE, P_BLUR, P_DOF, P_FINAL, P_COPY, P_MOTION, P_SABER, P_CLASH, P_SPARK, P_AIR, P_DARK, P_OPEN, P_ROOM, P_DUST, P_BLADE, P_THICK, P_SWING, P_BOLT, P_BOLTOVER, P_COUNT };
 static prog_t s_prog[P_COUNT] = {
 	{ "taa", &fsTaa },{ "down", &fsDown },{ "up", &fsUp },{ "fog", &fsFog },{ "tile", &fsTile },
 	{ "blur", &fsBlur },{ "dof", &fsDof },{ "final", &fsFinal },{ "copy", &fsCopy },{ "motion", &fsShowMotion },
-	{ "saber", &fsSaber },{ "clash", &fsClash },{ "spark", &fsSpark },{ "air", &fsAir },{ "dark", &fsDark },{ "open", &fsOpen },{ "room", &fsRoom },{ "dust", &fsDust },{ "blade", &fsBlade },{ "thick", &fsThick }
+	{ "saber", &fsSaber },{ "clash", &fsClash },{ "spark", &fsSpark },{ "air", &fsAir },{ "dark", &fsDark },{ "open", &fsOpen },{ "room", &fsRoom },{ "dust", &fsDust },{ "blade", &fsBlade },{ "thick", &fsThick },{ "swing", &fsSwing },{ "bolt", &fsBolt },{ "boltover", &fsBoltOver }
 };
 
 // the GL context goes away: its names mean nothing in the next one
@@ -2527,7 +2542,7 @@ static bool LoadPrograms()
 		char* file = nullptr;
 		Com_sprintf(path, sizeof(path), "glsl/aaa_%s.glsl", p.name);	// a file replaces the built-in text (tuning)
 		if (r_externalGLSL->integer) ri.FS_ReadFile(path, reinterpret_cast<void**>(&file));
-		const GLuint vs = CompileOne(GL_VERTEX_SHADER, "", vsText, p.name);
+		const GLuint vs = CompileOne(GL_VERTEX_SHADER, "", &p == &s_prog[P_BOLT] ? vsBolt : vsText, p.name);
 		const GLuint fs = CompileOne(GL_FRAGMENT_SHADER, fsCommon, file ? file : *p.text, p.name);
 		if (file) ri.FS_FreeFile(file);
 		if (!vs || !fs)
@@ -2635,7 +2650,7 @@ static void DrawHaze(FBO_t* srcFbo)
 	}
 	const float cool[3] = { 0.80f, 0.95f, 1.25f }, base[3] = { 0.0035f, 0.0050f, 0.0085f };
 
-	const bool room = R_AAA_BakeActive() && s_texRoom, air = (s_blades && scatter > 0.0f) || (room && fog > 0.0f) || !s_shafts.empty();
+	const bool room = R_AAA_BakeActive() && s_texRoom, air = ((s_blades || s_rods) && scatter > 0.0f) || (room && fog > 0.0f) || !s_shafts.empty();
 	if (air)
 	{
 		Target(s_texAir, 0, s_width / 2, s_height / 2);
@@ -2650,6 +2665,15 @@ static void DrawHaze(FBO_t* srcFbo)
 		{
 			const dlight_t* d = backEnd.refdef.dlights + i;
 			if (!d->blade || nb >= 8) continue;
+			if (d->blade > s_blades)
+			{	// lightning
+				if (d->blade > s_blades + s_rods) continue;
+				const rod_t& r = s_rod[d->blade - s_blades - 1];
+				VectorSet4(ba[nb], r.a[0], r.a[1], r.a[2], r.power / 5000.0f);
+				VectorSet4(bb[nb], r.b[0], r.b[1], r.b[2], d->radius);
+				VectorSet4(bc[nb], d->color[0], d->color[1], d->color[2], r_dlightMode->integer >= 2 && !d->noShadow && tr.pointShadowArrayImage ? static_cast<float>(i) : -1.0f);
+				nb++; continue;
+			}
 			const blade_t& b = s_blade[d->blade - 1];
 			if (b.st->cel && !b.dark) continue;	// its halo is all there is
 			vec3_t tip; VectorMA(b.base, b.len, b.dir, tip);
@@ -2779,6 +2803,29 @@ static bool ScreenBox(const vec3_t* pts, const int n, const float reach, int* bo
 }
 
 static bool s_darkDrawn;	// a solid Darksaber is in the picture, its black is in the alpha of tr.bladeImage
+// the swings of flat Darksabers. mask: only where they are black, for the last picture step of the film mode
+static void DrawFlatDarks(const GLuint target, const bool mask)
+{
+	if (!s_flatDarks) return;
+	const prog_t* p = Use(P_DARK); if (!p) return;
+	const float* eye = backEnd.viewParms.ori.origin; const float px = 2.0f / (fabsf(backEnd.viewParms.projectionMatrix[5]) * s_height);
+	Target(target, 0, s_width, s_height);
+	GL_State(GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA);
+	GL_BindToTMU(tr.hdrDepthImage, 0); qglUniformMatrix4fv(p->m0, 1, GL_FALSE, s_curInvVP); U(p->p[0], eye[0], eye[1], eye[2], px);
+	for (int i = 0; i < s_flatDarks; i++)
+	{
+		const blade_t& b = s_flatDark[i]; vec3_t pts[4]; int bx[4];
+		VectorCopy(b.base, pts[0]); VectorMA(b.base, b.len, b.dir, pts[1]); VectorCopy(b.wasBase, pts[2]); VectorMA(b.wasBase, b.len, b.wasDir, pts[3]);
+		if (!ScreenBox(pts, 4, 16.0f, bx)) continue;
+		GL_SetViewportAndScissor(0, 0, s_width, s_height); qglScissor(bx[0], bx[1], bx[2], bx[3]);
+		U(p->p[1], b.base[0], b.base[1], b.base[2], b.radius * 0.70f); U(p->p[2], b.dir[0], b.dir[1], b.dir[2], b.len);
+		U(p->p[3], b.wasBase[0], b.wasBase[1], b.wasBase[2], 1.0f); U(p->p[4], b.wasDir[0], b.wasDir[1], b.wasDir[2]);
+		U(p->p[5], b.edge[0], b.edge[1], b.edge[2], Q_max(0.0f, V(V_SABER))); U(p->p[6], (backEnd.refdef.time % 100000) * 0.001f, b.nearHack ? 1.0f : 0.0f, Q_max(0.0f, V(V_SABERGLOW)), mask ? 3.0f : 2.0f);
+		Draw();
+	}
+	qglScissor(0, 0, s_width, s_height);
+	GL_State(GLS_DEPTHTEST_DISABLE);
+}
 // the blades over a finished picture. focus > 0: seen through the lens as well
 // the solid blades. cel 0: those that are light in the scene, 1: those of the animated series, into the layer for the last picture step,
 // 2: the same as light for what mirrors them
@@ -2820,6 +2867,117 @@ static bool DrawSolid(const float focus, const int cel)
 		Draw();
 	}
 	return any;
+}
+// the swings of the drawn styles. 1: over the finished picture, box = where that is in the target, 2: as light in the picture of the scene
+static void DrawSwings(const int mode, const int* box = nullptr)
+{
+	if (!s_swings) return;
+	const int whole[4] = { 0, 0, s_width, s_height }; if (!box) box = whole;
+	const prog_t* p = Use(P_SWING);
+	GL_State(GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_ONE | (mode == 1 ? GLS_DSTBLEND_ONE_MINUS_SRC_COLOR : GLS_DSTBLEND_ONE));
+	GL_BindToTMU(tr.hdrDepthImage, 0); qglUniformMatrix4fv(p->m0, 1, GL_FALSE, s_curInvVP);
+	const float* eye = backEnd.viewParms.ori.origin; const float* fwd = backEnd.viewParms.ori.axis[0];
+	const float px = 2.0f / (fabsf(backEnd.viewParms.projectionMatrix[5]) * s_height), halo = Q_max(0.0f, V(V_SABERGLOW)) * (V(V_SABER3D) > 0.0f ? Q_max(0.0f, V(V_SABER)) * 0.2f : 1.0f);
+	const auto place = [&](const vec3_t v, vec4_t to)
+		{
+			float c[4]; for (int r = 0; r < 4; r++) c[r] = s_curVP[r] * v[0] + s_curVP[4 + r] * v[1] + s_curVP[8 + r] * v[2] + s_curVP[12 + r];
+			if (c[3] < 3.0f) return false;
+			to[0] = (c[0] / c[3] * 0.5f + 0.5f) * s_width; to[1] = (c[1] / c[3] * 0.5f + 0.5f) * s_height; to[2] = 1.0f / c[3];
+			return true;
+		};
+	for (int i = 0; i < s_swings; i++)
+	{
+		const swing_t& w = s_swing[i]; const blade_t& b = *w.b; const bladeStyle_t& st = *b.st;
+		vec4_t out[SWING] = {}, in[SWING] = {}, foot = {}, tip = {}; vec3_t end; int n = 0;
+		VectorMA(b.base, b.len * 0.97f, b.dir, end);
+		if (!place(b.base, foot) || !place(end, tip)) continue;
+		float lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f }, close = 0.0f;
+		for (; n < SWING && place(w.out[n], out[n]) && place(w.in[n], in[n]); n++)	// what is behind the eye is left out
+		{
+			out[n][3] = in[n][3] = w.age[n]; close = Q_max(close, Q_max(out[n][2], in[n][2]));
+			for (int a = 0; a < 2; a++) { lo[a] = Q_min(lo[a], Q_min(out[n][a], in[n][a])); hi[a] = Q_max(hi[a], Q_max(out[n][a], in[n][a])); }
+		}
+		if (n < 2) continue;
+		const float room = (6.0f * st.g2 * b.glow + 6.0f * b.radius) * close / px + 2.0f, sx = static_cast<float>(box[2]) / s_width, sy = static_cast<float>(box[3]) / s_height;
+		const int x0 = static_cast<int>(Com_Clamp(0.0f, box[2], (lo[0] - room) * sx)), x1 = static_cast<int>(Com_Clamp(0.0f, box[2], (hi[0] + room) * sx + 1.0f));
+		const int y0 = static_cast<int>(Com_Clamp(0.0f, box[3], (lo[1] - room) * sy)), y1 = static_cast<int>(Com_Clamp(0.0f, box[3], (hi[1] + room) * sy + 1.0f));
+		if (x1 <= x0 || y1 <= y0) continue;
+		GL_SetViewportAndScissor(box[0], box[1], box[2], box[3]); qglScissor(box[0] + x0, box[1] + y0, x1 - x0, y1 - y0);
+		qglUniform4fv(p->lp, SWING, out[0]); qglUniform4fv(p->lc, SWING, in[0]);
+		U(p->p[0], static_cast<float>(n), static_cast<float>(s_width), static_cast<float>(s_height), px);
+		U(p->p[1], foot[0], foot[1], foot[2], b.radius); U(p->p[2], tip[0], tip[1], tip[2], st.taper * 0.6f);
+		U(p->p[3], b.color[0], b.color[1], b.color[2], halo * b.power);
+		U(p->p[4], st.g1 * b.glow, st.i1, st.g2 * b.glow, st.i2);
+		U(p->p[5], static_cast<float>(mode), R_AAA_PaintedScale(), b.nearHack ? 1.0f : 0.0f, (backEnd.refdef.time % 100000) * 0.001f + b.track * 11.3f);
+		U(p->p[6], fwd[0], fwd[1], fwd[2], st.zinney == 3 ? 1.0f : st.zinney == 2 ? 0.7f : 0.0f);
+		U(p->p[7], eye[0], eye[1], eye[2]);
+		Draw();
+	}
+	GL_SetViewportAndScissor(box[0], box[1], box[2], box[3]); qglScissor(box[0], box[1], box[2], box[3]);
+	GL_State(GLS_DEPTHTEST_DISABLE);
+}
+/*
+Lightning. Its pieces go into a list the vertex shader reads (s_texBoltSeg), one card for each. Drawn once a frame into a picture of
+their own with "the brightest wins", and that is laid over what the camera and what floors mirror see.
+*/
+static bool DrawBolts()
+{
+	const int count = static_cast<int>(s_boltSeg.size());
+	if (!count) return false;
+	if (!s_texBolt)
+	{
+		s_texBolt = MakeTex(s_width, s_height, 1, GL_RGBA16F, GL_LINEAR);
+		s_texBoltLight = MakeTex(s_width, s_height, BOLT_MIPS, GL_RGBA16F, GL_LINEAR);
+		s_texBoltSeg = MakeTex(BOLT_ROW * 4, BOLT_ROWS, 1, GL_RGBA32F, GL_NEAREST);
+	}
+	static std::vector<float> flat;
+	const int lines = (count + BOLT_ROW - 1) / BOLT_ROW;
+	flat.assign(static_cast<size_t>(lines) * BOLT_ROW * 16, 0.0f);
+	memcpy(flat.data(), s_boltSeg.data(), sizeof(boltSeg_t) * count);
+	Tex(1, s_texBoltSeg);
+	qglPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	qglTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, BOLT_ROW * 4, lines, GL_RGBA, GL_FLOAT, flat.data());
+
+	const vec4_t none = { 0.0f, 0.0f, 0.0f, 0.0f };
+	Target(s_texBolt, 0, s_width, s_height, s_texBoltLight);
+	qglClearBufferfv(GL_COLOR, 0, none); qglClearBufferfv(GL_COLOR, 1, none);
+	GL_Cull(CT_TWO_SIDED);
+	GL_State(GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE);
+	qglBlendEquation(GL_MAX);
+	const prog_t* p = Use(P_BOLT);
+	const float* eye = backEnd.viewParms.ori.origin; const float* pm = backEnd.viewParms.projectionMatrix;
+	qglUniformMatrix4fv(p->m0, 1, GL_FALSE, s_curInvVP);
+	qglUniformMatrix4fv(Loc(p, "vp"), 1, GL_FALSE, s_curVP);
+	U(p->p[0], eye[0], eye[1], eye[2], 2.0f / (fabsf(pm[5]) * s_height));
+	U(p->p[1], static_cast<float>(s_height) / s_width, fabsf(pm[5]), 4.0f / s_height);
+	GL_BindToTMU(tr.hdrDepthImage, 0);
+	qglDrawArrays(GL_TRIANGLES, 0, count * 6);
+	qglBlendEquation(GL_FUNC_ADD);
+	GL_State(GLS_DEPTHTEST_DISABLE);
+
+	p = Use(P_DOWN);
+	Tex(0, s_texBoltLight);
+	for (int i = 1; i < BOLT_MIPS; i++)
+	{
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, i - 1);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, i - 1);
+		Target(s_texBoltLight, i, s_width >> i, s_height >> i);
+		U(p->p[0], 1.0f / Q_max(1, s_width >> (i - 1)), 1.0f / Q_max(1, s_height >> (i - 1)));
+		Draw();
+	}
+	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, BOLT_MIPS - 1);
+	return true;
+}
+static void BoltsOver(const GLuint target)
+{
+	Target(target, 0, s_width, s_height);
+	GL_State(GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE);
+	const prog_t* p = Use(P_BOLTOVER);
+	U(p->p[0], 1.0f / s_width, 1.0f / s_height, Q_max(0.0f, V(V_SABER)), Com_Clamp(0.0f, 4.0f, V(V_BOLTGLOW)));
+	Tex(0, s_texBolt); Tex(1, s_texBoltLight);
+	Draw();
+	GL_State(GLS_DEPTHTEST_DISABLE);
 }
 static void DrawBlades(const GLuint target, const float focus)
 {
@@ -3045,6 +3203,8 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 	// blurred copies: the reflections of the next frame and this frame's bloom
 	const prog_t* p;
 	DrawBlades(s_texDown, 0.0f);
+	const bool bolts = full && DrawBolts();
+	if (bolts) BoltsOver(s_texDown);
 	const auto smaller = [&]()
 		{
 			p = Use(P_DOWN);
@@ -3099,12 +3259,14 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 	bool cel = false;
 	for (int i = 0; i < s_blades; i++) cel |= s_blade[i].st->cel && !s_blade[i].dark;
 	cel = cel && full && tr.bladeImage;
-	if (cel && V(V_SSR) > 0.0f && V(V_SSRSTEPS) > 0.0f)
+	const bool swings = s_swings && full;
+	if ((cel || swings) && V(V_SSR) > 0.0f && V(V_SSRSTEPS) > 0.0f)
 	{	// the same for the blades of the animated series
 		Target(s_texDown, 0, s_width, s_height);
-		DrawSolid(0.0f, 2);
+		if (cel) DrawSolid(0.0f, 2);
 		qglScissor(0, 0, s_width, s_height);
 		GL_State(GLS_DEPTHTEST_DISABLE);
+		DrawSwings(2);
 		smaller();
 	}
 
@@ -3148,7 +3310,7 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 	}
 
 	s_darkDrawn = false;
-	if (s_blades || (s_scene.embers && V(V_HEAT) > 0.0f))
+	if (s_blades || bolts || (s_scene.embers && V(V_HEAT) > 0.0f))
 	{	// after the lens and the blur of the scene: a blade has its own. the history stays clean
 		if (shown == cur)
 		{
@@ -3160,6 +3322,7 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 			shown = s_work;
 		}
 		DrawBlades(shown->texnum, V(V_DOF) > 0.0f ? focus : 0.0f);
+		if (bolts) BoltsOver(shown->texnum);
 		if (cel)
 		{
 			const vec4_t none = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -3175,6 +3338,8 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 			GL_State(GLS_DEPTHTEST_DISABLE);
 		}
 	}
+
+	if (flat) DrawFlatDarks(tr.bladeImage->texnum, false);
 
 	if (flat && r_dynamicGlow->integer)
 		RB_GlowChain(tr.bladeImage);
@@ -3255,6 +3420,11 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 	Tex(1, s_texUp);
 	GL_BindToTMU(autoExp ? tr.calcLevelsImage : tr.fixedLevelsImage, 2);
 	Draw();
+	if (swings && debug != 1)
+	{
+		const int all[4] = { 0, 0, s_width, s_height };
+		DrawSwings(1, smaa ? all : box);
+	}
 
 	if (smaa)
 	{

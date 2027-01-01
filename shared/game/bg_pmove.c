@@ -4432,6 +4432,7 @@ static void PM_Friction(void)
 					if (!JET_Flying(pm->gent))
 					{
 						JET_FlyStart(pm->gent);
+						g_entities[pm->ps->clientNum].client->jetPackOn = JET_Flying(pm->gent); // (on, so it burns fuel and can be turned off)
 					}
 #endif
 				}
@@ -6828,6 +6829,27 @@ static void PM_Friction(void)
 									PM_StepSlideMove(1);
 									}
 
+#define JETPACK_FORWARD_BOOST	1.25f // (2026-12-31, Jace) a player flying forward with the jetpack: 25% faster, SP and MP (no bots, no NPCs)
+#define JETPACK_SPEED_BOOST	1.25f // (2026-12-31) ... and every direction, up and down too, 25% faster than before
+#define JETPACK_BRAKE		4.0f // ... and how fast he stops once the keys are let go (SP's jetpack friction is 1)
+
+// a player's jetpack: no move key held, so he stops (up and down too, unless he climbs or sinks on purpose)
+static void PM_JetpackBrake(void)
+{
+	const float keep = 1.0f - (JETPACK_BRAKE - 1.0f) * pml.frametime; // (the 1 is taken by the caller's friction)
+	const float left = keep > 0.0f ? keep : 0.0f;
+
+	if (!pm->cmd.forwardmove && !pm->cmd.rightmove)
+	{
+		pm->ps->velocity[0] *= left;
+		pm->ps->velocity[1] *= left;
+		if (!pm->cmd.upmove)
+		{
+			pm->ps->velocity[2] *= left;
+		}
+	}
+}
+
 								/*
 								===================
 								PM_FlyMove
@@ -6857,6 +6879,7 @@ static void PM_Friction(void)
 										//jetpack accel
 										accel = pm_flyaccelerate;
 										jet_pack_move = qtrue;
+										PM_JetpackBrake();
 									}
 									else if (pm->ps->gravity <= 0
 										&& (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer() || pm->gent && pm->gent->client && pm->gent->
@@ -6912,6 +6935,11 @@ static void PM_Friction(void)
 										if (jet_pack_move)
 										{
 											wishvel[2] += pm->cmd.upmove;
+											if (pm->cmd.forwardmove > 0)
+											{
+												VectorMA(wishvel, scale * pm->cmd.forwardmove * (JETPACK_FORWARD_BOOST - 1.0f), pml.forward, wishvel);
+											}
+											VectorScale(wishvel, JETPACK_SPEED_BOOST, wishvel);
 										}
 										else if (low_grav_move)
 										{
@@ -7153,6 +7181,11 @@ static void PM_Friction(void)
 										VectorScale(pm->ps->velocity, newspeed / speed, pm->ps->velocity);
 									}
 
+									if (PM_HumanJetpackPilot())
+									{
+										PM_JetpackBrake();
+									}
+
 									// SP PM_CmdScale (counts upmove, unlike MP's)
 									{
 										int max = abs(pm->cmd.forwardmove);
@@ -7180,9 +7213,13 @@ static void PM_Friction(void)
 									{
 										for (int i = 0; i < 3; i++)
 										{
-											wishvel[i] = scale * pml.forward[i] * pm->cmd.forwardmove + scale * pml.right[i] * pm->cmd.rightmove;
+											wishvel[i] = scale * pml.forward[i] * pm->cmd.forwardmove * (pm->cmd.forwardmove > 0 && PM_HumanJetpackPilot() ? JETPACK_FORWARD_BOOST : 1.0f) + scale * pml.right[i] * pm->cmd.rightmove;
 										}
 										wishvel[2] += pm->cmd.upmove;
+										if (PM_HumanJetpackPilot())
+										{
+											VectorScale(wishvel, JETPACK_SPEED_BOOST, wishvel);
+										}
 									}
 
 									VectorCopy(wishvel, wishdir);

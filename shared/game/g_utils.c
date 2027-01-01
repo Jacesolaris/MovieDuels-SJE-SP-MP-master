@@ -4267,6 +4267,21 @@ static void G_UseViewPoint(const gentity_t * ent, vec3_t src)
 
 #endif
 
+// (2026-12-31) USE turns the jetpack on or off at any time in flight, also with little fuel left. TryUse comes again and again while
+// the key is held: one press is one switch
+static qboolean G_JetpackKeyPressed(const gentity_t* ent)
+{
+	static int lastUse[MAX_GENTITIES];
+	const int since = level.time - lastUse[ent->s.number];
+
+	lastUse[ent->s.number] = level.time;
+#ifdef SP_GAME
+	return since < 0 || since > 320 ? qtrue : qfalse; // (longer than the time between two TryUse)
+#else
+	return since < 0 || since > 160 ? qtrue : qfalse; // (longer than the time between two TryUse)
+#endif
+}
+
 void TryUse(gentity_t * ent)
 {
 	trace_t trace;
@@ -4290,6 +4305,16 @@ void TryUse(gentity_t * ent)
 		!gSiegeRoundBegun)
 	{
 		//nothing can be used til the round starts.
+		return;
+	}
+
+	if (ent && ent->client && ent->client->jetPackOn && ent->health > 0 && !ent->client->ps.emplacedIndex && !ent->client->ps.m_iVehicleNum)
+	{
+		// (2026-12-31) in flight USE is the jetpack's off switch, also while he shoots
+		if (G_JetpackKeyPressed(ent))
+		{
+			ItemUse_Jetpack(ent);
+		}
 		return;
 	}
 
@@ -4429,10 +4454,12 @@ tryJetPack:
 		|| ent->client->NPC_class == CLASS_JANGODUAL
 		|| ent->client->NPC_class == CLASS_ROCKETTROOPER || rocket_trooper_player(ent))
 	{
-		if ((ent->client->jetPackOn || ent->client->ps.groundEntityNum == ENTITYNUM_NONE) && ent->client->ps.jetpackFuel
-		> 15)
+		if (ent->client->jetPackOn || ent->client->ps.groundEntityNum == ENTITYNUM_NONE && ent->client->ps.jetpackFuel > 15)
 		{
-			ItemUse_Jetpack(ent);
+			if (G_JetpackKeyPressed(ent))
+			{
+				ItemUse_Jetpack(ent);
+			}
 		}
 	}
 	G_UsedNothing(ent);
@@ -4634,9 +4661,12 @@ tryJetPack:
 	//if we got here, we didn't actually use anything else, so try to toggle jetpack if we are in the air, or if it is already on
 	if (ent->client->ps.stats[STAT_HOLDABLE_ITEMS] & 1 << HI_JETPACK)
 	{
-		if ((ent->client->jetPackOn || ent->client->ps.groundEntityNum == ENTITYNUM_NONE) && ent->client->ps.jetpackFuel > 10)
+		if (ent->client->jetPackOn || ent->client->ps.groundEntityNum == ENTITYNUM_NONE && ent->client->ps.jetpackFuel > 10)
 		{
-			ItemUse_Jetpack(ent);
+			if (G_JetpackKeyPressed(ent))
+			{
+				ItemUse_Jetpack(ent);
+			}
 			return;
 		}
 	}

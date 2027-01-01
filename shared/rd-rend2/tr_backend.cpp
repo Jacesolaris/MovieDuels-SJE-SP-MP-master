@@ -683,7 +683,15 @@ static void RB_BeginDrawingView(void)
 		return;
 	}
 
-	if (clearBits &&
+	// (SomaZ 408b6e18) the motion of what the sky portal drew stays for the main view. (He goes by the color bit, but that is off
+	// too on a map without fog and sky portal, and nothing would clear the motion there)
+	const bool keepVelocity = tr.world && tr.world->skyboxportal == 1 && !tr.viewParms.isSkyPortal
+#ifdef REND2_RENDMD
+		&& !R_AAA()
+#endif
+		;
+
+	if (clearBits && !keepVelocity &&
 		!(backEnd.viewParms.flags & VPF_NOCLEAR) &&
 		!(backEnd.viewParms.flags & VPF_DEPTHSHADOW) &&
 		tr.depthVelocityFbo != nullptr)
@@ -4024,10 +4032,9 @@ static const void* RB_PostProcess(const void* data)
 			GL_BindToTMU(tr.smaaResolveImage, 0);
 			GL_BindToTMU(tr.historyImage, 1);
 			GL_BindToTMU(tr.velocityImage, 2);
-			GLSL_SetUniformVec4(&tr.smaaResolveShader, UNIFORM_COLOR, colorWhite);
 			qglDrawArrays(GL_TRIANGLES, 0, 3);
 
-			FBO_FastBlitFromTexture(tr.renderImage, tr.historyFbo, dstBox, NULL, 0);
+			FBO_FastBlit(srcFbo, NULL, tr.historyFbo, NULL, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 		}
 	}
 

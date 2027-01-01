@@ -4083,10 +4083,45 @@ extern void G_Pazaak_Revived(const gentity_t* reviver, const gentity_t* revived)
 				&& (g_missionNPCReviver.integer > 1 || !G_MissionSolo()) ? qtrue : qfalse;
 		}
 
+		// (2026-12-31, Jace) kor1 and kor2 on the dark side: the players have turned on the Jedi, so no Jedi gets them up again. The Sith do
+		qboolean G_MissionDarkSide(void); // g_ICARUScb.c
+
+		static qboolean G_MissionDarkKorriban(void)
+		{
+			char mapname[MAX_QPATH] = { 0 };
+
+			if (!G_MissionDarkSide())
+			{
+				return qfalse;
+			}
+			trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+			return !Q_stricmp(mapname, "kor1") || !Q_stricmp(mapname, "kor2") ? qtrue : qfalse;
+		}
+
+		// a friend of the players, or on the dark Korriban a Sith (not Tavion, the boss) who isn't fighting a player who is still up
+		static qboolean G_MissionNPCOnOurSide(const gentity_t* ent)
+		{
+			if (!G_MissionDarkKorriban())
+			{
+				return ent->client->playerTeam == NPCTEAM_PLAYER ? qtrue : qfalse;
+			}
+			switch (ent->client->NPC_class)
+			{
+			case CLASS_JEDI:
+			case CLASS_KYLE:
+			case CLASS_LUKE:
+			case CLASS_TAVION:
+				return qfalse;
+			default:
+				return ent->client->playerTeam == NPCTEAM_ENEMY && !(ent->enemy && ent->enemy->s.number < MAX_CLIENTS
+					&& ent->enemy->health > 0 && !missionDown[ent->enemy->s.number].downTime) ? qtrue : qfalse;
+			}
+		}
+
 		static qboolean G_MissionNPCCanRevive(const gentity_t * ent)
 		{
 			if (!ent->inuse || !ent->NPC || !ent->client || ent->health <= 0 || ent->client->ps.pm_type != PM_NORMAL
-				|| ent->client->playerTeam != NPCTEAM_PLAYER || missionDown[ent->s.number].downTime
+				|| !G_MissionNPCOnOurSide(ent) || missionDown[ent->s.number].downTime
 				|| ent->client->ps.m_iVehicleNum || ent->client->ps.emplacedIndex || ent->client->ps.eFlags2 & EF2_HELD_BY_MONSTER
 				|| ent->r.svFlags & SVF_ICARUS_FREEZE || ent->NPC->charmedTime > level.time || ent->NPC->stats.runSpeed <= 0
 				|| ent->NPC->behaviorState == BS_CINEMATIC || ent->NPC->tempBehavior == BS_CINEMATIC

@@ -377,7 +377,7 @@ using weaponstate_t = enum
 #define DEFAULT_REDTEAM_NAME	"Empire"
 #define DEFAULT_BLUETEAM_NAME	"Rebellion"
 
-#define CURRENT_MD_CLIENTVERSION		"Day-31,Month-12,Year-26,BuildNum-18" // build date
+#define CURRENT_MD_CLIENTVERSION		"Day-01,Month-01,Year-27,BuildNum-01" // build date
 
 #define	STEPSIZE		18
 

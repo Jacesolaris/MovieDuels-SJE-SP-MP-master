@@ -4793,6 +4793,18 @@ qboolean CG_LooksAround(void)
 	{
 		return qfalse;
 	}
+	// (2026-12-31) a Mandalorian who is knocked down, until he is up again
+#ifdef SP_GAME
+	const qboolean mandalorian = g_entities[0].client->NPC_class == CLASS_MANDALORIAN ? qtrue : qfalse;
+#else
+	const int botclass = cg_entities[ps->clientNum].currentState.botclass;
+	const qboolean mandalorian = botclass == BCLASS_MANDOLORIAN || botclass == BCLASS_MANDOLORIAN1
+		|| botclass == BCLASS_MANDOLORIAN2 ? qtrue : qfalse;
+#endif
+	if (mandalorian && PM_InKnockDown(ps) && !PM_InForceGetUp(ps))
+	{
+		return qtrue;
+	}
 #ifdef SP_GAME
 	switch (ps->legsAnim)
 #else

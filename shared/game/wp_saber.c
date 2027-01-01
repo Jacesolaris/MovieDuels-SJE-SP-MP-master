@@ -45715,8 +45715,11 @@ return 1;
 				return 0;
 			}
 
-			if ((self->r.svFlags & SVF_BOT || bg_spForce && self->s.number >= MAX_CLIENTS)
-				&& self->client->ps.weapon == WP_SABER) //npc force use limit
+			if (WP_NPCSavesForce(self, BLOCKPOINTS_HALF)) //npc force use limit
+			{
+				return 0;
+			}
+			if (self->r.svFlags & SVF_BOT && self->client->ps.weapon == WP_SABER) // (a bot's)
 			{
 				if (self->client->ps.fd.blockPoints < 50 || self->client->ps.fd.forcePower < 50)
 				{
@@ -46507,7 +46510,8 @@ return 1;
 				if (self->client->ps.blockPoints < BLOCKPOINTS_MISSILE || self->client->ps.forcePower < BLOCKPOINTS_MISSILE)
 				{
 #else
-			if (self->r.svFlags & SVF_BOT && self->client->ps.weapon == WP_SABER) //npc force use limit
+			if ((self->r.svFlags & SVF_BOT || self->NPC && !G_ViewEntityController(self))
+				&& self->client->ps.weapon == WP_SABER) //npc force use limit
 			{
 				if (self->client->ps.fd.blockPoints < 75 || self->client->ps.fd.forcePower < 75)
 				{
@@ -50521,6 +50525,11 @@ return 1;
 				return qfalse;
 			}
 
+			if (self->NPC && (PM_LockedAnim(self->client->ps.torsoAnim) && self->client->ps.torsoTimer
+				|| PM_SuperBreakLoseAnim(self->client->ps.torsoAnim) || PM_SuperBreakWinAnim(self->client->ps.torsoAnim)))
+			{
+				return qfalse; // (2026-12-31) as SP: no force powers during these
+			}
 			if (!BG_CanUseFPNow(level.gametype, &self->client->ps, level.time, force_power))
 			{
 				return qfalse;

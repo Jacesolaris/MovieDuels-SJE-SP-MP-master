@@ -1115,7 +1115,7 @@ void ItemUse_MedPack(gentity_t* ent)
 	MedPackGive(ent, MAX_MEDPACK_HEAL_AMOUNT);
 }
 
-#define JETPACK_TOGGLE_TIME			1000
+#define JETPACK_TOGGLE_TIME			250	// (2026-12-31: was 1000) on and off at any time in flight
 
 void Jetpack_Off(const gentity_t* ent)
 {
@@ -6110,7 +6110,7 @@ void ItemUse_UseCloak(gentity_t * ent)
 	}
 
 #ifdef SP_GAME
-constexpr auto JETPACK_TOGGLE_TIME = 1000;
+constexpr auto JETPACK_TOGGLE_TIME = 250; // (2026-12-31: was 1000) on and off at any time in flight
 
 constexpr float JETPACK_IGNITE_THRUST = 300.0f;
 
@@ -6172,16 +6172,10 @@ void ItemUse_Jetpack(gentity_t * ent)
 		return;
 	}
 
-	if (!ent->client->jetPackOn && ent->client->ps.jetpackFuel < 15)
+	if (!ent->client->jetPackOn && !JET_Flying(ent) && ent->client->ps.jetpackFuel < 15)
 	{
 		//too low on fuel to start it up
 		return;
-	}
-
-	if (ent->client->jetPackOn && ent->client->ps.jetpackFuel < 15)
-	{
-		//too low on fuel to start it up
-		Jetpack_Off(ent);
 #else
 	if (ent->health <= 0 ||
 		ent->client->ps.stats[STAT_HEALTH] <= 0 ||
@@ -6200,7 +6194,11 @@ void ItemUse_Jetpack(gentity_t * ent)
 #endif
 	}
 
+#ifdef SP_GAME
+	if (ent->client->jetPackOn || JET_Flying(ent))
+#else
 	if (ent->client->jetPackOn)
+#endif
 	{
 		Jetpack_Off(ent);
 #ifdef SP_GAME
@@ -6216,6 +6214,11 @@ void ItemUse_Jetpack(gentity_t * ent)
 		if (ent->client->ps.jetpackFuel > 15)
 		{
 			Jetpack_On(ent);
+			// (2026-12-31) USE in the air only gave the jolt: the flight starts with it now, as with jump
+			if (ent->client->ps.groundEntityNum == ENTITYNUM_NONE && !JET_Flying(ent))
+			{
+				JET_FlyStart(const_cast<gentity_t*>(ent));
+			}
 		}
 #else
 	}

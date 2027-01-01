@@ -398,6 +398,15 @@ static void WP_GripReleaseAnim(gentity_t* self)
 	}
 }
 
+// SP's force use limit for an NPC with a saber in his hand: he keeps some of his points for the fight (2026-12-31). MP asked for the
+// bot flag, which no NPC has, so they pushed and pulled till nothing was left. Nobody plays him (SP G_ControlledByPlayer)
+qboolean WP_NPCSavesForce(const gentity_t* self, const int least)
+{
+	return self->NPC && self->s.number >= MAX_CLIENTS && self->client->ps.weapon == WP_SABER
+		&& (self->client->ps.fd.blockPoints < least || self->client->ps.fd.forcePower < least)
+		&& !G_ViewEntityController(self) ? qtrue : qfalse;
+}
+
 // SP: weaponTime alone keeps him from the next power. The arm that still holds the lightning, a drain or a grip up doesn't, nor does
 // the one that comes back from it
 qboolean WP_HandFree(const gentity_t* self)
@@ -1872,7 +1881,23 @@ static void wp_add_to_client_bitflags(gentity_t* ent, const int entNum)
 	}
 }
 
-void ForceTeamHeal(const gentity_t* self)
+static void SJE_CastAnim(gentity_t* self, const int anim, const char* sound, const char* handFx);
+
+// (2026-12-31) who heals his team holds his hand out as for a push (both when they are free). Not over a swing, a fall or a power he
+// holds: the healing works then too
+static void WP_TeamHealGesture(gentity_t* self)
+{
+	const playerState_t* ps = &self->client->ps;
+
+	if (WP_HandFree(self) && ps->weaponTime <= 0 && ps->saberLockTime <= level.time && !PM_InKnockDown(ps)
+		&& !(ps->fd.forcePowersActive & (1 << FP_GRIP | 1 << FP_GRASP | 1 << FP_LIGHTNING | 1 << FP_DRAIN))
+		&& !(PM_LockedAnim(ps->torsoAnim) && ps->torsoTimer) && !G_ScriptForcesTorsoAnim(self->s.number))
+	{
+		SJE_CastAnim(self, WP_PushClip(self, -1), NULL, NULL);
+	}
+}
+
+void ForceTeamHeal(gentity_t* self)
 {
 	float radius = 256;
 	int i = 0;
@@ -1932,7 +1957,11 @@ void ForceTeamHeal(const gentity_t* self)
 		i++;
 	}
 
-	if (numpl < 1)
+	// (2026-12-31) he heals himself too: as much as each of the others, 25 when nobody else needs it
+	const qboolean heals_self = self->s.number < MAX_CLIENTS && self->client->ps.stats[STAT_HEALTH] > 0
+		&& self->client->ps.stats[STAT_HEALTH] < self->client->ps.stats[STAT_MAX_HEALTH] ? qtrue : qfalse;
+
+	if (numpl < 1 && !heals_self)
 	{
 		return;
 	}
@@ -1947,7 +1976,11 @@ void ForceTeamHeal(const gentity_t* self)
 	}
 	else
 	{
-		healthadd = 25;
+		healthadd = 25; // (three or more, or himself alone)
+	}
+	if (heals_self)
+	{
+		pl[numpl++] = self->s.number;
 	}
 
 	self->client->ps.fd.forcePowerDebounce[FP_TEAM_HEAL] = level.time + 2000;
@@ -1971,6 +2004,7 @@ void ForceTeamHeal(const gentity_t* self)
 			{
 				te = G_TempEntity(self->client->ps.origin, EV_TEAM_POWER);
 				te->s.eventParm = 1; //eventParm 1 is heal, eventParm 2 is force regen
+				WP_TeamHealGesture(self);
 
 				//since we had an extra check above, do the drain now because we got at least one guy
 				WP_ForcePowerDrain(&self->client->ps, FP_TEAM_HEAL,
@@ -3880,7 +3914,7 @@ void ForceTelepathy(gentity_t* self)
 		return;
 	}
 
-	if (!WP_ForcePowerUsable(self, FP_TELEPATHY))
+	if (!WP_ForcePowerUsable(self, FP_TELEPATHY) || WP_NPCSavesForce(self, BLOCKPOINTS_HALF))
 	{
 		return;
 	}
@@ -5317,7 +5351,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 		return;
 	}
 
-	if (bg_spForce && (self->client->ps.fd.forcePowerDebounce[FP_PUSH] > level.time
+	if ((bg_spForce || self->NPC) && (self->client->ps.fd.forcePowerDebounce[FP_PUSH] > level.time
 		|| self->client->ps.fd.forcePowerDebounce[FP_PULL] > level.time))
 	{
 		return; // (set below)
@@ -5387,6 +5421,13 @@ void ForceThrow(gentity_t* self, qboolean pull)
 		{
 			return;
 		}
+	}
+	// (SP: Starkiller's push all around him has no limit, Kyle waits until he has nearly all of his Force)
+	if (!(bg_spForce && WP_ThrowRepulses(self, pull)) && WP_NPCSavesForce(self, BLOCKPOINTS_HALF)
+		|| self->NPC && self->client->NPC_class == CLASS_KYLE && self->client->ps.fd.forcePower < BLOCKPOINTS_FULL
+		&& !G_ViewEntityController(self))
+	{
+		return;
 	}
 
 	if (self->client->ps.fd.forcePowersActive & 1 << FP_GRIP)
@@ -5460,7 +5501,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 				WP_PushClip(self, WP_ThrowRepulses(self, pull) ? BOTH_FORCE_REPULSE : -1), 650);
 		}
 	}
-	if (bg_spForce || !pull)
+	if (bg_spForce || !pull || self->NPC)
 	{
 		// SP: the pause until the next throw, an NPC's is short. Who pushes himself out of a grip doesn't hold his throat any
 		// longer (WP_ChokeEnd)
@@ -7731,7 +7772,7 @@ void ForceDestruction(gentity_t* self)
 
 static void ForceBlast(gentity_t* self)
 {
-	if (!SJE_PowerReady(self, FP_BLAST))
+	if (!SJE_PowerReady(self, FP_BLAST) || WP_NPCSavesForce(self, BLOCKPOINTS_MISSILE))
 	{
 		return;
 	}
@@ -11127,7 +11168,7 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 {
 	usercmd_t no_keys = { 0 };
 	// (these game types have rules of their own for the refill)
-	const qboolean sp_refill = bg_spForce && level.gametype != GT_HOLOCRON && level.gametype != GT_JEDIMASTER
+	const qboolean sp_refill = (bg_spForce || self->NPC) && level.gametype != GT_HOLOCRON && level.gametype != GT_JEDIMASTER
 		&& level.gametype != GT_SIEGE ? qtrue : qfalse;
 	qboolean using_force = qfalse;
 	int i = 0;

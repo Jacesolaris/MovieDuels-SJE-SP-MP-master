@@ -1042,6 +1042,7 @@ void WP_ForcePoseAnim(gentity_t* self, int anim, int moreFlags);
 qboolean WP_ShortLightning(const gentity_t* self);
 void WP_LightningBegins(gentity_t* self);
 qboolean WP_HandFree(const gentity_t* self);
+qboolean WP_NPCSavesForce(const gentity_t* self, const int least);
 void WP_StartPullAttack(gentity_t* self, gentity_t* victim, int clip);
 
 // w_saber.c

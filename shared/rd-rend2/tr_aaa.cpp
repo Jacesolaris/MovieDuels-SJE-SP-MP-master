@@ -1407,10 +1407,10 @@ void R_AAA_JitterView(viewParms_t* vp)
 	vp->projectionMatrix[9] -= 2.0f * s_jitter[1] / glConfig.vidHeight;
 }
 
-// velocity.glsl takes "current + previous" off the motion
+// velocity.glsl adds "current - previous" to the motion (SomaZ 408b6e18; it took "current + previous" off): the same as before
 void R_AAA_Jitter(vec2_t cur, vec2_t prev)
 {
-	cur[0] = s_jitter[0]; cur[1] = s_jitter[1];
+	cur[0] = -s_jitter[0]; cur[1] = -s_jitter[1];
 	prev[0] = -s_prevJitter[0]; prev[1] = -s_prevJitter[1];
 }
 

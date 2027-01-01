@@ -2926,7 +2926,7 @@ void ForceRage(gentity_t* self);
 void ForceGrip(const gentity_t* self);
 void ForceProtect(gentity_t* self);
 void ForceAbsorb(gentity_t* self);
-void ForceTeamHeal(const gentity_t* self);
+void ForceTeamHeal(gentity_t* self);
 void ForceTeamForceReplenish(const gentity_t* self);
 void ForceSeeing(gentity_t* self);
 void ForceThrow(gentity_t* self, qboolean pull);
